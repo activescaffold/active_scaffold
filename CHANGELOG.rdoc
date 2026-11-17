@@ -1,4 +1,5 @@
 = Unreleased
+- Fix opening +field_search+ after a text search when both +search+ and +field_search+ actions are enabled.
 - Ensure generated IDs are always clean, so they are safe to use in JS views
 - Warn once per controller when URL parameters implicitly filter database columns and both +conditions_from_params_allowed_columns+ and +conditions_from_params_excluded_columns+ are nil. Unrestricted filtering can reveal hidden or unauthorized values through matching records or counts. Exclusions now default to nil so an explicit empty exclusion list can retain legacy filtering without warnings. In 4.5 the allowed list will default to +[]+, disabling implicit parameter filters unless applications opt in.
 

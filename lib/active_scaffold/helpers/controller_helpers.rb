@@ -130,7 +130,7 @@ module ActiveScaffold
           @params_for.delete(:id) if @params_for[:id].nil?
         end
 
-        url_options = @params_for.merge(options)
+        url_options = @params_for.merge(options.slice(:controller))
         if !active_scaffold_config.store_user_settings && controller_requested(url_options[:controller]) == controller_path
           url_options[:search] ||= copy_param search_params if respond_to?(:search_params, true) && search_params.present?
           url_options[:page] ||= params[:page]
@@ -140,6 +140,7 @@ module ActiveScaffold
             url_options[:sort_direction] ||= direction
           end
         end
+        url_options.merge!(options)
         url_options.delete(:return_to_signature) unless url_options[:return_to]
         url_options
       end
