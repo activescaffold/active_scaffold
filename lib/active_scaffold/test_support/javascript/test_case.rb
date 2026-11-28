@@ -2,6 +2,7 @@
 
 require 'action_dispatch/system_test_case'
 require 'json'
+require 'active_scaffold/test_support/javascript/chrome_storage_reset'
 
 module ActiveScaffold
   module TestSupport

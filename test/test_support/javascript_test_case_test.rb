@@ -29,4 +29,23 @@ class JavascriptTestCaseTest < ActiveScaffold::TestSupport::Javascript::TestCase
     assert_selector '#inserted-fixture[data-event-received="true"]'
     assert_no_javascript_errors
   end
+
+  def test_reset_clears_cookies_and_browser_storage
+    visit_javascript_fixture
+    execute_script <<~JS
+      document.cookie = 'active_scaffold_test=value; path=/';
+      localStorage.setItem('active_scaffold_test', 'value');
+      sessionStorage.setItem('active_scaffold_test', 'value');
+    JS
+    assert_includes evaluate_script('document.cookie'), 'active_scaffold_test=value'
+    assert_equal 'value', evaluate_script('localStorage.getItem("active_scaffold_test")')
+    assert_equal 'value', evaluate_script('sessionStorage.getItem("active_scaffold_test")')
+
+    Capybara.reset_sessions!
+    visit_javascript_fixture
+
+    assert_not_includes evaluate_script('document.cookie'), 'active_scaffold_test=value'
+    assert_nil evaluate_script('localStorage.getItem("active_scaffold_test")')
+    assert_nil evaluate_script('sessionStorage.getItem("active_scaffold_test")')
+  end
 end
