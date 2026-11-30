@@ -1,4 +1,5 @@
 = Unreleased
+- Ensure generated IDs are always clean, so they are safe to use in JS views
 - Keep parent list filters out of nested links while preserving explicitly configured child filters.
 - Merge action-link parameters before caching URLs to avoid duplicate query parameters.
 - Reset cache keys when copying links so changed parameters use separate cached URLs.

@@ -28,7 +28,7 @@ module ActiveScaffold
           cell_id = ActiveScaffold::Registry.cache :inplace_edit_id, column.cache_key do
             element_cell_id(id: '--ID--', action: 'update_column', name: column.name.to_s)
           end
-          tag_options = {id: cell_id.sub('--ID--', record.id.to_s), class: 'in_place_editor_field',
+          tag_options = {id: cell_id.sub('--ID--', clean_id(record.id.to_s)), class: 'in_place_editor_field',
                          title: @_inplace_edit_title, data: {ie_id: record.to_param}}
           tag_options[:data][:ie_update] = column.inplace_edit if column.inplace_edit != true
           tag_options

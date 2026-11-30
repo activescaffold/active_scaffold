@@ -5,7 +5,7 @@ module ActiveScaffold
     # A bunch of helper methods to produce the common view ids
     module IdHelpers
       def id_from_controller(controller)
-        ERB::Util.h controller.to_s.gsub('/', '__')
+        clean_id ERB::Util.h(controller.to_s.gsub('/', '__'))
       end
 
       def controller_id(controller = params[:eid] || nested_id || params[:parent_controller] || params[:controller])
@@ -60,7 +60,7 @@ module ActiveScaffold
       end
 
       def action_link_id(link_action, link_id)
-        "#{controller_id}-#{link_action}-#{link_id}-link"
+        clean_id "#{controller_id}-#{link_action}-#{link_id}-link"
       end
 
       def active_scaffold_column_header_id(column)
@@ -128,7 +128,7 @@ module ActiveScaffold
       end
 
       def action_iframe_id(options)
-        "#{controller_id}-#{options[:action]}-#{options[:id]}-iframe"
+        clean_id "#{controller_id}-#{options[:action]}-#{options[:id]}-iframe"
       end
 
       def scope_id(scope)

@@ -96,7 +96,7 @@ module ActiveScaffold
         def _as_form_input_id(column, scope)
           id = "record_#{column.name}_#{[params[:eid], params[:parent_id] || params[:id]].compact.join '_'}"
           id += scope_id(scope) if scope
-          id
+          clean_id id
         end
         private :_as_required_form_input?, :_as_form_input_id
 

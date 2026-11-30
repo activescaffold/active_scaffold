@@ -118,7 +118,7 @@ module ActiveScaffold
           id = column&.association ? _as_association_action_link_id(column, record) : record.id&.to_s if record
           id ||= nested? ? nested_parent_id.to_s : ''
           action_link_id = ActiveScaffold::Registry.cache(:action_link_id, link.name_to_cache.to_s) { _as_cached_action_link_id(link) }
-          action_link_id.sub('--ID--', id)
+          action_link_id.sub('--ID--', clean_id(id))
         end
 
         def _as_cached_action_link_id(link)

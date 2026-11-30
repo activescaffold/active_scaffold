@@ -178,7 +178,7 @@ module ActiveScaffold
               hidden_field_tag options[:name], '', options
             else
               fields = value.map do |r|
-                hidden_field_tag options[:name], r.id, options.merge(id: options[:id] + "_#{r.id}")
+                hidden_field_tag options[:name], r.id, options.merge(id: options[:id] + "_#{clean_id r.id}")
               end
               safe_join fields, ''
             end
