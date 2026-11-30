@@ -522,7 +522,7 @@ module ActiveScaffold
             action_link_id("#{controller_id}#{link.action}", '--ID--')
           end
         end
-        action_link_id.sub('--ID--', id)
+        action_link_id.sub('--ID--', clean_id(id))
       end
 
       def action_link_html(link, url, html_options, record)

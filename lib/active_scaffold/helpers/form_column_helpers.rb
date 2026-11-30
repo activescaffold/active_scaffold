@@ -130,6 +130,7 @@ module ActiveScaffold
         # Fix for keeping unique IDs in subform
         id_control = "record_#{column.name}_#{[params[:eid], params[:parent_id] || params[:id]].compact.join '_'}"
         id_control += scope_id(scope) if scope
+        id_control = clean_id(id_control)
 
         classes = "#{column.name}-input"
         classes += ' numeric-input' if column.number?
@@ -353,7 +354,7 @@ module ActiveScaffold
             hidden_field_tag options[:name], '', options
           else
             fields = value.map do |r|
-              hidden_field_tag options[:name], r.id, options.merge(id: options[:id] + "_#{r.id}")
+              hidden_field_tag options[:name], r.id, options.merge(id: options[:id] + "_#{clean_id r.id.to_s}")
             end
             safe_join fields, ''
           end

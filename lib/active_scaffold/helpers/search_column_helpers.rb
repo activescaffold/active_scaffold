@@ -53,7 +53,7 @@ module ActiveScaffold
         attributes = {
           name: "search[#{column.name}]",
           class: "#{column.name}-input",
-          id: "search_#{column.name}",
+          id: clean_id("search_#{column.name}"),
           value: field_search_params[column.name.to_s]
         }
         as_element_attributes(:search_control, proc_options: {column: column, search_ui: column.search_ui}, **attributes)

@@ -11,6 +11,31 @@ class FormColumnHelpersTest < ActionView::TestCase
     @record = ModelStub.new(a: nil)
   end
 
+  def test_input_options_clean_request_parameters_and_scope
+    stubs(:action_name).returns('new')
+    stubs(:params).returns(ActionController::Parameters.new(eid: '${eid}', parent_id: '${parent}'))
+    @column.stubs(:required?).returns(false)
+
+    options = active_scaffold_input_options(@column, '[children][${scope}]')
+
+    assert_match(/\A[-_0-9a-zA-Z]+\z/, options[:id])
+    assert_includes options[:id], 'eid'
+    assert_includes options[:id], 'parent'
+    assert_includes options[:id], 'scope'
+    assert_equal 'record[children][${scope}][a]', options[:name]
+  end
+
+  def test_hidden_collection_fields_clean_string_ids_and_accept_integer_ids
+    @column.stubs(:association).returns(stub(collection?: true))
+    record = stub(a: [stub(id: 123), stub(id: '${unsafe}')])
+    stubs(:active_scaffold_input_options).with(@column, nil).returns(name: 'record[a]', id: 'record_a')
+
+    html = form_hidden_field(@column, record, nil)
+
+    assert_dom_equal hidden_field_tag('record[a][]', 123, id: 'record_a_123') +
+                     hidden_field_tag('record[a][]', '${unsafe}', id: 'record_a_--unsafe-'), html
+  end
+
   def a_form_column(*)
     content_tag(:input, nil, name: 'record[a]').freeze
   end
