@@ -83,7 +83,7 @@ class RoutingMapperResourcesTest < ActiveSupport::TestCase
   test 'maps nested resources with parent and association options' do
     yielded = false
     options = {parent_scaffold: 'admin/people', association: :contacts, only: :index}
-    @mapper.expects(:resources).with(:contacts, options).yields
+    @mapper.expects(:resources).with(:contacts, **options).yields
 
     @mapper.as_nested_resources(:contacts, only: :index) { yielded = true }
 
@@ -95,7 +95,7 @@ class RoutingMapperResourcesTest < ActiveSupport::TestCase
     @mapper.stubs(parent_resource: parent)
     yielded = false
     options = {parent_scaffold: 'admin/people', association: 'people', named_scope: :recent, only: :index}
-    @mapper.expects(:resources).with(:recent, options).yields
+    @mapper.expects(:resources).with(:recent, **options).yields
 
     @mapper.as_scoped_routes(:recent, only: :index) { yielded = true }
 

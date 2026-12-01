@@ -76,7 +76,7 @@ module ActiveScaffold
         options = resources.extract_options!
         nested_options = options.merge(parent_scaffold: parent_scaffold)
         resources.each do |resource|
-          resources(resource, nested_options.merge(association: resource)) { yield if block_given? }
+          resources(resource, **nested_options, association: resource) { yield if block_given? }
         end
       end
 
@@ -84,7 +84,7 @@ module ActiveScaffold
         options = scopes.extract_options!
         scoped_options = options.merge(parent_scaffold: parent_scaffold, association: parent_resource.plural)
         scopes.each do |scope|
-          resources(scope, scoped_options.merge(named_scope: scope)) { yield if block_given? }
+          resources(scope, **scoped_options, named_scope: scope) { yield if block_given? }
         end
       end
 
