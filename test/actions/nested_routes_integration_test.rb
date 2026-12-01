@@ -4,17 +4,12 @@ require 'test_helper'
 
 class NestedRoutesIntegrationTest < ActionDispatch::IntegrationTest
   setup do
-    RequestStore.clear!
     @first = Person.create!(first_name: 'First parent')
     @second = Person.create!(first_name: 'Second parent')
     @first_building = Building.create!(name: 'First building', owner: @first, floors_count: 1)
     @other_building = Building.create!(name: 'Other building', owner: @first)
     @second_building = Building.create!(name: 'Second building', owner: @second)
     @car = Car.create!(model: 'First car', person: @first)
-  end
-
-  teardown do
-    RequestStore.clear!
   end
 
   [true, false].each do |cache| # rubocop:disable Metrics/BlockLength -- exercise both URL generation modes

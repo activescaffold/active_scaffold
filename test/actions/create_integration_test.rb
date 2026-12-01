@@ -4,13 +4,11 @@ require 'test_helper'
 
 class CreateIntegrationTest < ActionDispatch::IntegrationTest
   setup do
-    RequestStore.clear!
     [Contact, Person, Car, Category, Role].each(&:delete_all)
   end
 
   teardown do
     [Contact, Person, Car, Category, Role].each(&:delete_all)
-    RequestStore.clear!
   end
 
   test 'create persists configured attributes and redirects to the list' do

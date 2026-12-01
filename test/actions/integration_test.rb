@@ -4,13 +4,11 @@ require 'test_helper'
 
 class ActionsIntegrationTest < ActionDispatch::IntegrationTest
   setup do
-    RequestStore.clear!
     [Address, Contact, Building, Person, Car, Category, Role].each(&:delete_all)
   end
 
   teardown do
     [Address, Contact, Building, Person, Car, Category, Role].each(&:delete_all)
-    RequestStore.clear!
   end
 
   test 'custom xhr action can render the update row view' do

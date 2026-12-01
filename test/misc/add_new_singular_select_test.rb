@@ -4,13 +4,11 @@ require 'test_helper'
 
 class AddNewSingularSelectTest < ActionDispatch::IntegrationTest
   setup do
-    RequestStore.clear!
     [Task, Category].each(&:delete_all)
   end
 
   teardown do
     [Task, Category].each(&:delete_all)
-    RequestStore.clear!
   end
 
   test 'failed validation redisplays the new associated record with its values and errors' do

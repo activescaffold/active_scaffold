@@ -4,13 +4,11 @@ require 'test_helper'
 
 class RenderFieldIntegrationTest < ActionDispatch::IntegrationTest
   setup do
-    RequestStore.clear!
     [Contact, Building, Person, Car, Category].each(&:delete_all)
   end
 
   teardown do
     [Contact, Building, Person, Car, Category].each(&:delete_all)
-    RequestStore.clear!
   end
 
   test 'render field supports inplace editing requests' do

@@ -11,7 +11,6 @@ class ListColumnHelpersTest < ActionView::TestCase
   delegate :signed_url_options, to: :controller
 
   def setup
-    RequestStore.clear!
     @column = ActiveScaffold::DataStructures::Column.new(:a, ModelStub)
     @column.form_ui = :select
     @record = stub(a: 'value_2')
