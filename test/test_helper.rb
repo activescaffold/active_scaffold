@@ -22,12 +22,11 @@ require 'rails/test_help'
 require 'minitest/autorun'
 require 'mocha/minitest'
 
-# Keep failures together at the end and omit passing tests by default.
+# Show progress dots and keep failure details together at the end.
 # RubyMine installs its own reporter; command-line runs can opt into --verbose.
 unless ENV['RM_INFO']
   # Apply after Rake's test loader has finished rebuilding ARGV.
   at_exit do
-    ARGV.unshift('--quiet') unless ARGV.intersect?(%w[-v --verbose])
     ARGV.unshift('--defer-output')
   end
 end
