@@ -69,6 +69,7 @@ module Config
     end
 
     def test_unconfigured_api_pagination_warns_about_next_version_default
+      ActiveScaffold::Config::List.stubs(:api_pagination).returns(nil)
       ActiveScaffold.deprecator.expects(:warn).with(
         'Set api_pagination globally to false or true. It will default to true in the next version.'
       )

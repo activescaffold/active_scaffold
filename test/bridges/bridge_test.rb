@@ -14,6 +14,7 @@ class BridgeTest < ActiveSupport::TestCase
   end
 
   def test__date_picker_bridge
+    original_jquery = Jquery
     ConstMocker.mock('Jquery') do |jquery|
       jquery.declare
       ConstMocker.mock('Rails', jquery.const) do |rails|
@@ -26,6 +27,7 @@ class BridgeTest < ActiveSupport::TestCase
         end
       end
     end
+    assert_same original_jquery, Jquery
   end
 
   def test__date_picker_bridge_can_be_forced_for_cdn_assets
