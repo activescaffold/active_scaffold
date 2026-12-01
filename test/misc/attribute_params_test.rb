@@ -569,7 +569,7 @@ class Controller
   public :update_record_from_params
 
   def logger
-    @logger ||= Logger.new($stdout)
+    @logger ||= Rails.logger
   end
 
   def flash

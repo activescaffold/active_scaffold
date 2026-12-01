@@ -29,7 +29,6 @@ Rake::TestTask.new(:test) do |t|
     FileList['test/**/*_test.rb']
       .exclude('test/performance/**/*')
       .exclude(INSTALLED_BRIDGE_TESTS)
-  t.verbose = true
   t.warning = false
 end
 

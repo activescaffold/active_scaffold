@@ -36,7 +36,7 @@ class ControllerGeneratorTest < Minitest::Test
 
   def run_generator(name)
     generator = ActiveScaffold::Generators::ControllerGenerator.new(
-      [name], {orm: 'active_record', test_framework: nil}, destination_root: @destination
+      [name], {orm: 'active_record', test_framework: nil, quiet: true}, destination_root: @destination
     )
     Dir.chdir(@destination) { generator.invoke_all }
   end

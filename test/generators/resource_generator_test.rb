@@ -39,7 +39,7 @@ class ResourceGeneratorTest < Minitest::Test
 
   def run_generator(*arguments)
     generator = ActiveScaffold::Generators::ResourceGenerator.new(
-      arguments, {orm: 'active_record', test_framework: nil}, destination_root: @destination
+      arguments, {orm: 'active_record', test_framework: nil, quiet: true}, destination_root: @destination
     )
     Dir.chdir(@destination) { generator.invoke_all }
   end
