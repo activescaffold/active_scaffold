@@ -297,13 +297,15 @@ module ActiveScaffold::Actions
 
       active_scaffold_config.list.filters.inject(query) do |q, filter|
         default_option = filter[filter.default_option]
-        filter_option = params[filter.name] ? filter[params[filter.name]] : default_option
+        value = params[filter.name] || filter.default_option&.to_s
+        filter_option = filter[value]
+        filter_option ||= dynamic_filter_option(filter, value) if filter.dynamic? && value
         unless filter_allowed?(filter)
-          track_filter filter_option, default_option, :disallowed if params.key?(filter.name)
+          track_filter filter_option, default_option, :disallowed, filter if params.key?(filter.name)
           next q
         end
 
-        apply_filter q, filter_option, default_option
+        apply_filter q, filter_option, default_option, filter
       end
     end
 
@@ -311,26 +313,44 @@ module ActiveScaffold::Actions
       !filter.security_method_set? || send(filter.security_method)
     end
 
-    def apply_filter(query, filter_option, default_option)
+    def dynamic_filter_option(filter, value)
+      ActiveScaffold::DataStructures::FilterOption.new(
+        filter.name, value,
+        conditions: ->(query) { query.where(dynamic_filter_conditions(filter, value)) }
+      )
+    end
+
+    def dynamic_filter_conditions(filter, value)
+      raise ArgumentError, "Dynamic filter '#{filter.name}' requires conditions" unless filter.conditions
+
+      if filter.conditions.is_a?(Proc)
+        instance_exec(value, &filter.conditions)
+      else
+        send(filter.conditions, value)
+      end
+    end
+
+    def apply_filter(query, filter_option, default_option, filter = nil)
       if filter_option.nil? || !filter_allowed?(filter_option)
-        track_filter filter_option, default_option, filter_option ? :disallowed : :unknown
+        track_filter filter_option, default_option, filter_option ? :disallowed : :unknown, filter
         return query
       end
 
-      track_filter filter_option, default_option, :applied
+      track_filter filter_option, default_option, :applied, filter
       case filter_option.conditions
       when Proc then instance_exec query, &filter_option.conditions
       else query.where(filter_option.conditions)
       end
     end
 
-    def track_filter(filter_option, default_option, status)
+    def track_filter(filter_option, default_option, status, filter = nil)
+      filter_name = filter ? filter.name : default_option.filter_name
       @filter_states ||= {}
-      @filter_states[default_option.filter_name] = {
+      @filter_states[filter_name] = {
         option: filter_option,
         status: status,
-        default: filter_option == default_option,
-        requested: params.key?(default_option.filter_name)
+        default: filter ? filter_option&.name == filter.default_option : filter_option == default_option,
+        requested: params.key?(filter_name)
       }
     end
 

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class IntegrationPeopleController < ApplicationController
-  active_scaffold :person do |conf|
+  active_scaffold :person do |conf| # rubocop:disable Metrics/BlockLength
     conf.actions << :field_search
     conf.field_search.columns = %i[first_name last_name]
     conf.field_search.human_conditions = true
@@ -26,6 +26,11 @@ class IntegrationPeopleController < ApplicationController
       filter.add :all, label: 'All ages', conditions: {}
       filter.add :adults, label: 'Adults', conditions: {adult: true}
       filter.add :minors, label: 'Minors', conditions: {adult: false}
+    end
+    conf.list.filters.add(:surname) do |filter|
+      filter.add :all, label: 'All surnames', conditions: {}
+      filter.options = -> { Person.distinct.order(:last_name).pluck(:last_name).compact.map { |name| [name, name] } }
+      filter.conditions = ->(value) { {last_name: value} }
     end
   end
 

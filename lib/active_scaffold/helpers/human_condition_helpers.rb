@@ -20,6 +20,10 @@ module ActiveScaffold
       end
 
       def active_scaffold_human_filter_for(filter_option)
+        filter = active_scaffold_config.list.filters[filter_option.filter_name]
+        if filter.dynamic?
+          filter_option = filter_options(filter).find { |option| option.name == filter_option.name } || filter_option
+        end
         filter_option.label
       end
 

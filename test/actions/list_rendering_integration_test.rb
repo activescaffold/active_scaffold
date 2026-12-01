@@ -322,6 +322,20 @@ class ListRenderingIntegrationTest < ActionDispatch::IntegrationTest
     assert_select 'tbody.records .first_name-column', text: 'Bob', count: 0
   end
 
+  test 'dynamic filters render current options and restrict records' do
+    Person.create!(first_name: 'Alice', last_name: 'Alpha')
+    Person.create!(first_name: 'Bob', last_name: 'Beta')
+
+    get '/integration_people', params: {surname: 'Alpha'}
+
+    assert_response :success
+    assert_select '.filters a', text: 'Alpha'
+    assert_select '.filters a', text: 'Beta'
+    assert_select '.applied-filters', text: /Alpha/
+    assert_select 'tbody.records .first_name-column', text: 'Alice', count: 1
+    assert_select 'tbody.records .first_name-column', text: 'Bob', count: 0
+  end
+
   test 'locally sortable list cells include their unformatted sort value' do
     Person.create!(first_name: 'Alice', last_name: 'Example', adult: true)
     Person.create!(first_name: 'Bob', last_name: 'Example', adult: false)

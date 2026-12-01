@@ -96,4 +96,13 @@ class FilterTest < ActiveSupport::TestCase
     assert @filter[:all]
     assert_nil copy[:all]
   end
+
+  test 'dynamic defaults can reference options supplied at render time' do
+    @filter.options = :visibility_options
+    @filter.default_option = 42
+
+    assert_predicate @filter, :dynamic?
+    assert_equal :'42', @filter.default_option
+    assert_empty @filter
+  end
 end

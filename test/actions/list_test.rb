@@ -278,6 +278,87 @@ class ListActionTest < ActiveSupport::TestCase
     assert_equal :disallowed, action.instance_variable_get(:@filter_states)[:visibility][:status]
   end
 
+  def test_dynamic_filter_conditions_proc_receives_the_value_in_controller_context
+    filters = filter_set do |set|
+      set.add(:company) do |filter|
+        filter.options = :company_options
+        filter.conditions = ->(value) { conditions_for_company(value) }
+      end
+    end
+    action = filters_action(filters, company: '42')
+    action.expects(:conditions_for_company).with('42').returns({company_id: 42})
+    action.query.expects(:where).with({company_id: 42}).returns(:filtered)
+
+    assert_equal :filtered, action.send(:apply_filters, action.query)
+    state = action.instance_variable_get(:@filter_states)[:company]
+    assert_equal :'42', state[:option].name
+    assert_equal :applied, state[:status]
+    assert_not state[:default]
+    assert state[:requested]
+  end
+
+  def test_dynamic_filter_method_receives_the_configured_default
+    filters = filter_set do |set|
+      set.add(:company) do |filter|
+        filter.options = :company_filter_options
+        filter.conditions = :conditions_for_company
+        filter.default_option = 42
+      end
+    end
+    action = filters_action(filters)
+    action.expects(:conditions_for_company).with('42').returns({company_id: 42})
+    action.query.expects(:where).with({company_id: 42}).returns(:filtered)
+
+    assert_equal :filtered, action.send(:apply_filters, action.query)
+    state = action.instance_variable_get(:@filter_states)[:company]
+    assert state[:default]
+    assert_not state[:requested]
+  end
+
+  def test_dynamic_filter_without_a_selection_does_not_apply_conditions
+    filters = filter_set do |set|
+      set.add(:company) do |filter|
+        filter.options = :company_filter_options
+        filter.conditions = :conditions_for_company
+      end
+    end
+    action = filters_action(filters)
+    action.expects(:conditions_for_company).never
+
+    assert_same action.query, action.send(:apply_filters, action.query)
+  end
+
+  def test_dynamic_filter_keeps_static_default_conditions
+    filters = filter_set do |set|
+      set.add(:company) do |filter|
+        filter.add(:all, conditions: {})
+        filter.options = :company_filter_options
+        filter.conditions = :conditions_for_company
+      end
+    end
+    action = filters_action(filters)
+    action.expects(:conditions_for_company).never
+    action.query.expects(:where).with({}).returns(:all)
+
+    assert_equal :all, action.send(:apply_filters, action.query)
+  end
+
+  def test_disallowed_dynamic_filters_do_not_evaluate_conditions
+    filters = filter_set do |set|
+      set.add(:company) do |filter|
+        filter.options = :company_filter_options
+        filter.conditions = :conditions_for_company
+        filter.security_method = :company_filter_allowed?
+      end
+    end
+    action = filters_action(filters, company: '42')
+    action.expects(:company_filter_allowed?).returns(false)
+    action.expects(:conditions_for_company).never
+
+    assert_same action.query, action.send(:apply_filters, action.query)
+    assert_equal :disallowed, action.instance_variable_get(:@filter_states)[:company][:status]
+  end
+
   private
 
   def prepare_process_action(action, link, parameters = {})

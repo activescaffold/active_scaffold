@@ -24,8 +24,23 @@ module ActiveScaffold
       def display_filter(filter)
         return if filter.security_method && !controller.send(filter.security_method)
 
-        options = filter.reject { |option| option.security_method_set? && !controller.send(option.security_method) }
+        options = filter_options(filter).reject do |option|
+          option.security_method_set? && !controller.send(option.security_method)
+        end
         send :"display_filter_as_#{filter.type}", filter, options if options.present?
+      end
+
+      def filter_options(filter)
+        return filter unless filter.dynamic?
+
+        source = filter.options
+        values = source.is_a?(Proc) ? instance_exec(&source) : send(source)
+        filter.to_a + Array(values).map do |value|
+          next value if value.is_a?(ActiveScaffold::DataStructures::FilterOption)
+
+          label, name = value
+          ActiveScaffold::DataStructures::FilterOption.new(filter.name, name.to_s, label: label)
+        end
       end
 
       def display_filter_as_links(filter, options)

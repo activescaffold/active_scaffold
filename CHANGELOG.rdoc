@@ -1,4 +1,5 @@
 = Unreleased
+- Support dynamic list filter options from helpers or procs, with conditions supplied by controller methods or procs receiving the selected value.
 - Ensure generated IDs are always clean, so they are safe to use in JS views
 - Keep parent list filters out of nested links while preserving explicitly configured child filters.
 - Merge action-link parameters before caching URLs to avoid duplicate query parameters.
