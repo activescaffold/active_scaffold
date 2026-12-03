@@ -1,6 +1,5 @@
 = Unreleased
 - Support dynamic list filter options from helpers or procs, with conditions supplied by controller methods or procs receiving the selected value.
-- Ensure generated IDs are always clean, so they are safe to use in JS views
 - Keep parent list filters out of nested links while preserving explicitly configured child filters.
 - Merge action-link parameters before caching URLs to avoid duplicate query parameters.
 - Reset cache keys when copying links so changed parameters use separate cached URLs.
@@ -15,7 +14,6 @@
 - Drop support for Rails 7.2, Rails 8.0, and Ruby 3.2. Master now requires Rails 8.1 or newer and Ruby 3.3 or newer.
 - Test the limited Mongoid 9.1 metadata and query compatibility layer on Rails 8.1. Mongoid write actions remain unsupported. Remove the obsolete ActiveMongoid integration, which cannot be installed on supported Ruby versions.
 - Remove support for the obsolete +render_component+ integration. Embedded ActiveScaffold components now always load through AJAX, and parent scaffolds refresh through +ActiveScaffold.reload+.
-- Fix opening +field_search+ after a text search when both +search+ and +field_search+ actions are enabled.
 - Encode URLs and JSON values embedded in JavaScript responses as JavaScript literals instead of marking raw output as HTML safe.
 - Remove deprecated inline JavaScript datepicker and TinyMCE settings. Configuration must reference a registered callback name, and other datepicker values must use JSON-compatible data attributes.
 - Require TinyMCE 6 or newer, removing the legacy TinyMCE 5 editor initialization path. TinyMCE 5 reached end of support in April 2023.
@@ -39,6 +37,11 @@
 - Improve list column links by using the configured empty-field text for blank labels
 - Removing the obsolete IE6 non-breaking-space workaround in the list
 - Applying association authorization only to automatically generated association links, custom links use normal action link authorization
+
+= 4.4.9
+- Fix opening +field_search+ after a text search when both +search+ and +field_search+ actions are enabled.
+- Ensure generated IDs are always clean, so they are safe to use in JS views
+- Warn once per controller when URL parameters implicitly filter database columns and both +conditions_from_params_allowed_columns+ and +conditions_from_params_excluded_columns+ are nil. Unrestricted filtering can reveal hidden or unauthorized values through matching records or counts. Exclusions now default to nil so an explicit empty exclusion list can retain legacy filtering without warnings. In 4.5 the allowed list will default to +[]+, disabling implicit parameter filters unless applications opt in.
 
 = 4.4.8
 - Add authorized API association exports containing the primary key and +to_label+, with an overridable +api_association_options+ controller method. Associated record read authorization is checked automatically; applications can return Rails serialization options, including explicit nested +include:+ options, and must authorize the additional fields and nested records they request. In 4.4, +unsafe_api_associations = nil+ preserves legacy full-attribute exports with a deprecation warning, +true+ preserves them without warning, and +false+ enables safe exports. The unsafe behavior and compatibility setting will be removed in 4.5.
