@@ -104,7 +104,9 @@ module ActiveScaffold
       end
       # Set the inverse without adding children to the collection target again.
       if column.association&.reverse_association&.belongs_to?
-        Array(value).each { |v| v.association(column.association.reverse).inversed_from(parent_record) if v.new_record? }
+        Array(value).each do |v|
+          v.association(column.association.reverse).inversed_from(parent_record) if v.new_record?
+        end
       end
       value
     end
