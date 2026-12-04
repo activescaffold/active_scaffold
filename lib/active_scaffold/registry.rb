@@ -4,6 +4,14 @@ module ActiveScaffold
   class Registry
     thread_mattr_accessor :current_user_proc, :current_ability_proc, :marked_records
 
+    # Clear only ActiveScaffold's request-local state, preserving other libraries' data.
+    def self.clear_request_store
+      %i[attr_Registry_user_settings attr_Registry_constraint_columns
+         attr_Registry_unauthorized_columns column_links attr_Registry_cache].each do |key|
+        RequestStore.store.delete(key)
+      end
+    end
+
     def self.user_settings
       RequestStore.store[:attr_Registry_user_settings] ||= {}
     end

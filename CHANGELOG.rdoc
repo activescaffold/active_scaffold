@@ -37,6 +37,8 @@
 - Improve list column links by using the configured empty-field text for blank labels
 - Removing the obsolete IE6 non-breaking-space workaround in the list
 - Applying association authorization only to automatically generated association links, custom links use normal action link authorization
+- Fix duplicate unsaved children when assigning inverse associations during form updates, including +render_field+ requests.
+- Automatically isolate ActiveScaffold request-local state in controller tests, including multiple requests in one test and failed requests, while preserving other libraries' RequestStore data.
 
 = 4.4.9
 - Fix opening +field_search+ after a text search when both +search+ and +field_search+ actions are enabled.
