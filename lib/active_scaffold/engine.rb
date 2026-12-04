@@ -76,6 +76,7 @@ module ActiveScaffold
       end
 
       ActiveSupport.on_load(:action_controller_test_case) do
+        prepend ActiveScaffold::Testing::RequestStore
         include ActiveScaffold::Testing::AssertEmbeddedLoad
       end
 
@@ -83,6 +84,7 @@ module ActiveScaffold
         RSpec.configure do |config|
           config.include ActiveScaffold::Testing::AssertEmbeddedLoad, type: :request
           config.include ActiveScaffold::Testing::AssertEmbeddedLoad, type: :controller
+          config.prepend ActiveScaffold::Testing::RequestStore, type: :controller
         end
       end
     end

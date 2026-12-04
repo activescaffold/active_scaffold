@@ -1,3 +1,6 @@
+= Unreleased
+- Automatically isolate ActiveScaffold request-local state in controller tests, including multiple requests in one test and failed requests, while preserving other libraries' RequestStore data.
+
 = 4.4.9
 - Fix opening +field_search+ after a text search when both +search+ and +field_search+ actions are enabled.
 - Ensure generated IDs are always clean, so they are safe to use in JS views
