@@ -1,4 +1,5 @@
 = Unreleased
+- Fix duplicate unsaved children when assigning inverse associations during form updates, including +render_field+ requests.
 - Automatically isolate ActiveScaffold request-local state in controller tests, including multiple requests in one test and failed requests, while preserving other libraries' RequestStore data.
 
 = 4.4.9

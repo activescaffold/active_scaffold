@@ -23,6 +23,14 @@ class AttributeParamsTest < ActiveSupport::TestCase
     assert_equal 1, model.buildings_count
   end
 
+  def test_avoid_changes_sets_collection_inverses_without_duplicate_children
+    assert_unsaved_collection_inverses(Person.new)
+  end
+
+  def test_avoid_changes_sets_collection_inverses_for_saved_parent
+    assert_unsaved_collection_inverses(Person.create!)
+  end
+
   def test_saving_unexpected_column_is_ignored
     model = Person.new(first_name: 'First', last_name: 'Last')
     model.buildings.build(name: '1st building')
@@ -421,6 +429,29 @@ class AttributeParamsTest < ActiveSupport::TestCase
   end
 
   protected
+
+  def assert_unsaved_collection_inverses(person)
+    columns = build_action_columns(person, :create, :buildings)
+    attributes = {buildings: {'0' => '', 'new_1' => {name: 'First'}, 'new_2' => {name: 'Second'}}}.with_indifferent_access
+
+    assert_no_difference('Building.count') do
+      @controller.update_record_from_params(person, columns, attributes, avoid_changes: true)
+    end
+
+    assert_equal 2, person.buildings.size
+    assert_equal %w[First Second], person.buildings.map(&:name)
+    person.buildings.each do |building|
+      assert_same person, building.owner
+      if person.persisted?
+        assert_equal person.id, building.owner_id
+      else
+        assert_nil building.owner_id
+      end
+      assert building.new_record?
+    end
+  ensure
+    ActiveScaffold::Registry.constraint_columns.clear
+  end
 
   def update_record_from_params(record, action, *columns, &)
     params = columns.extract_options!.with_indifferent_access
