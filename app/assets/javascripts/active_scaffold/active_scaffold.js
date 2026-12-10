@@ -291,7 +291,7 @@
         }
       },
       reload: function(url) {
-        jQuery.getScript(url);
+        jQuery.ajax({url: url, dataType: 'script', headers: {'X-Requested-With': 'XMLHttpRequest'}});
       },
       removeSortClasses: function(scaffold) {
         if (typeof(scaffold) == 'string') scaffold = '#' + scaffold;
@@ -343,7 +343,7 @@
       replace: function(element, html) {
         if (typeof(element) == 'string') element = '#' + element;
         element = jQuery(element);
-        var new_element = typeof(html) == 'string' ? jQuery.parseHTML(jQuery.trim(html), true) : html;
+        var new_element = typeof(html) == 'string' ? jQuery.parseHTML(html.trim(), true) : html;
         new_element = jQuery(new_element);
         if (element.length) {
           element.replaceWith(new_element);
@@ -543,6 +543,7 @@
           type: "POST",
           data: options['params'],
           dataType: options.ajax_data_type,
+          headers: {'X-Requested-With': 'XMLHttpRequest'},
           beforeSend: function(request, settings) {
             if (options.beforeSend) options.beforeSend.call(checkbox, request, settings);
             checkbox.attr('disabled', 'disabled');
@@ -586,7 +587,7 @@
         var element = jQuery(element);
         content = jQuery(content);
         if (options.singular == false) {
-          if (!(options.id && jQuery('#' + options.id).size() > 0)) {
+          if (!(options.id && jQuery('#' + options.id).length > 0)) {
             var tfoot = element.children('tfoot');
             if (tfoot.length) tfoot.before(content);
             else element.append(content);
@@ -786,6 +787,7 @@
           data: params,
           type: 'post',
           dataType: 'script',
+          headers: {'X-Requested-With': 'XMLHttpRequest'},
           beforeSend: function(xhr, settings) {
             element.nextAll('img.loading-indicator').css('visibility','visible');
             /* force to blur and save previous last_focus, because disable_form will trigger
@@ -1688,6 +1690,7 @@
           url: document.location.href,
           data: jQuery.extend({'_popstate': true}, state.active_scaffold),
           dataType: 'script',
+          headers: {'X-Requested-With': 'XMLHttpRequest'},
           cache: true
         });
         jQuery('.active-scaffold:first th .as_sort:first').closest('th').addClass('loading');

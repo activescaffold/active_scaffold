@@ -390,12 +390,12 @@ $.extend(InlineEditor.prototype, {
 			+ '</select>');
 		
 		var optionsArray = this.settings.select_options;
-		if ( ! $.isArray(optionsArray))
+		if ( ! Array.isArray(optionsArray))
 			optionsArray = optionsArray.split(',');
 			
 		for (var i=0; i<optionsArray.length; i++) {
 			var currentTextAndValue = optionsArray[i];
-			if ( ! $.isArray(currentTextAndValue))
+			if ( ! Array.isArray(currentTextAndValue))
 				currentTextAndValue = currentTextAndValue.split(':');
 			
 			var value = trim(currentTextAndValue[1] || currentTextAndValue[0]);
@@ -595,6 +595,7 @@ $.extend(InlineEditor.prototype, {
 			type: "POST",
 			data: data,
 			dataType: that.settings.ajax_data_type,
+			headers: {'X-Requested-With': 'XMLHttpRequest'},
 			beforeSend: function(request, settings) {
 				that.triggerCallback(that.settings.beforeSend, request, settings);
 			},
@@ -639,7 +640,7 @@ $.extend(InlineEditor.prototype, {
 	triggerDelegateCall: function(aDelegateMethodName, defaultReturnValue, optionalEvent) {
 		// REFACT: consider to trigger equivalent callbacks automatically via a mapping table?
 		if ( ! this.settings.delegate
-			|| ! $.isFunction(this.settings.delegate[aDelegateMethodName]))
+			|| typeof this.settings.delegate[aDelegateMethodName] !== 'function')
 			return defaultReturnValue;
 		
 		var delegateReturnValue = this.settings.delegate[aDelegateMethodName](this.dom, this.settings, optionalEvent);
