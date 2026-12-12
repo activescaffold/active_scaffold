@@ -647,6 +647,8 @@
       record_select_onselect: function(edit_associated_url, active_scaffold_id, id){
         jQuery.ajax({
           url: edit_associated_url.replace('--ID--', id),
+          dataType: 'script',
+          headers: {'X-Requested-With': 'XMLHttpRequest'},
           error: function(xhr, textStatus, errorThrown){
             ActiveScaffold.report_500_response(active_scaffold_id, xhr)
           }
