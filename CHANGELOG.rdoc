@@ -37,6 +37,9 @@
 - Improve list column links by using the configured empty-field text for blank labels
 - Removing the obsolete IE6 non-breaking-space workaround in the list
 - Applying association authorization only to automatically generated association links, custom links use normal action link authorization
+
+= 4.4.10
+- Restore compatibility with jQuery 4 for scaffold reloads, browser history navigation, inline editing, column updates, and RecordSelect callbacks. Preserve XHR request methods, parameters, and headers, and replace removed jQuery utility methods.
 - Fix duplicate unsaved children when assigning inverse associations during form updates, including +render_field+ requests.
 - Automatically isolate ActiveScaffold request-local state in controller tests, including multiple requests in one test and failed requests, while preserving other libraries' RequestStore data.
 
