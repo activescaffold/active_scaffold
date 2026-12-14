@@ -226,7 +226,7 @@ $.extend(InlineEditor.prototype, {
 		if (this.settings.use_html)
 			this.originalValue = this.dom.html();
 		else
-			this.originalValue = trim(this.dom.text());
+			this.originalValue = this.dom.text().trim();
 	},
 	
 	restoreOriginalValue: function() {
@@ -398,8 +398,8 @@ $.extend(InlineEditor.prototype, {
 			if ( ! Array.isArray(currentTextAndValue))
 				currentTextAndValue = currentTextAndValue.split(':');
 			
-			var value = trim(currentTextAndValue[1] || currentTextAndValue[0]);
-			var text = trim(currentTextAndValue[0]);
+			var value = (currentTextAndValue[1] || currentTextAndValue[0]).trim();
+			var text = currentTextAndValue[0].trim();
 			
 			var option = $('<option>').val(value).text(text);
 			editor.append(option);
@@ -745,12 +745,6 @@ function preloadImage(anImageURL) {
 	
 	var loading_image = new Image();
 	loading_image.src = anImageURL;
-}
-
-function trim(aString) {
-	return aString
-		.replace(/^\s+/, '')
-		.replace(/\s+$/, '');
 }
 
 function hasContent(something) {
