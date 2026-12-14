@@ -119,6 +119,8 @@ jobs:
           COVERAGE: ${{ matrix.coverage }}
           COVERAGE_COMMAND_NAME: ruby-${{ matrix.ruby }}-rails-${{ matrix.rails }}
         run: bundle exec rake
+      - name: Test JavaScript with jQuery UJS and rails-ujs
+        run: bundle exec rake test:javascript
       - uses: qltysh/qlty-action/coverage@v1
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}

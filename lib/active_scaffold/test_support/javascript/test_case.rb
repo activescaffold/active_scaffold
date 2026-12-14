@@ -2,6 +2,7 @@
 
 require 'action_dispatch/system_test_case'
 require 'json'
+require 'active_scaffold/test_support/javascript/ujs'
 require 'active_scaffold/test_support/javascript/chrome_storage_reset'
 
 module ActiveScaffold
@@ -23,6 +24,15 @@ module ActiveScaffold
           @active_scaffold_fixture_id = FixtureStore.add(html)
           visit "/active_scaffold/javascript_test/#{@active_scaffold_fixture_id}"
           assert_selector 'html[data-active-scaffold-loaded="true"]', visible: :all
+          assert_ujs_driver
+        end
+
+        def assert_ujs_driver
+          if Ujs.asset == 'rails-ujs'
+            assert_javascript '!!window.Rails && window._rails_loaded && jQuery.rails === Rails'
+          else
+            assert_javascript '!!jQuery.rails && !window.Rails && !window._rails_loaded'
+          end
         end
 
         def insert_fixture_html(html, into: '#active-scaffold-javascript-fixture')

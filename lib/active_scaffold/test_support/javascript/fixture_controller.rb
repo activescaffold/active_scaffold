@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'active_scaffold/test_support/javascript/ujs'
+
 module ActiveScaffold
   module TestSupport
     module Javascript
@@ -26,7 +28,7 @@ module ActiveScaffold
                 <title>ActiveScaffold plugin JavaScript test</title>
                 <link rel="icon" href="data:,">
                 #{helpers.csrf_meta_tags}
-                #{helpers.javascript_include_tag('jquery', 'jquery_ujs')}
+                #{helpers.javascript_include_tag('jquery', Ujs.asset)}
                 #{helpers.javascript_tag(error_capture, nonce: true)}
               </head>
               <body>

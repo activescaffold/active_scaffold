@@ -35,6 +35,15 @@ end
 Rake::Task[:test].enhance(['mock_app:assets'])
 
 namespace :test do
+  desc 'Run JavaScript browser tests with jQuery UJS and rails-ujs.'
+  task javascript: 'mock_app:assets' do
+    files = FileList['test/javascript/**/*_test.rb', 'test/test_support/javascript_test_case_test.rb']
+    %w[jquery_ujs rails-ujs].each do |ujs|
+      sh({'ACTIVE_SCAFFOLD_TEST_UJS' => ujs}, RbConfig.ruby, '-Ilib:test', '-e',
+         'ARGV.each { |file| require File.expand_path(file) }', *files)
+    end
+  end
+
   desc 'Test bridges against their installed gems.'
   task :installed_bridges do # rubocop:disable Rails/RakeEnvironment -- runner boots an isolated environment
     expected_gemfile = File.expand_path('gemfiles/Gemfile.bridges', __dir__)

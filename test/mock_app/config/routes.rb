@@ -35,7 +35,10 @@ Rails.application.routes.draw do
   resources :standalone_people, only: %i[show edit update]
 
   # Tabs test models
-  resources :categories, concerns: :active_scaffold
+  resources :categories, concerns: :active_scaffold do
+    post :rename, on: :member
+    post :rename_all, on: :collection
+  end
   resources :special_categories, concerns: :active_scaffold
   resources :tasks, concerns: :active_scaffold
   resources :milestones, concerns: :active_scaffold

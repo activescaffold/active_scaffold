@@ -192,6 +192,23 @@ import 'active_scaffold'
 
 In the layout, load the importmap modules, in this case we are not using `to` in the importmap, so the js.erb file will be used, that include some generated code, and calling active_scaffold_javascript_tag is not needed.
 
+### Testing JavaScript behavior
+
+Run the browser action tests with:
+
+```sh
+bundle exec rake test TEST=test/javascript/actions_test.rb
+# Run the same tests with rails-ujs:
+ACTIVE_SCAFFOLD_TEST_UJS=rails-ujs bundle exec rake test TEST=test/javascript/actions_test.rb
+# Run all browser tests with both UJS drivers:
+bundle exec rake test:javascript
+```
+
+These tests use headless Chrome and Selenium against the mock Rails app, with jQuery UJS by default. They cover remote CRUD
+and validation, custom remote actions, sorting, pagination, link and select filters, search/reset,
+association subforms, refresh on cancel, and inline editing. They also run with the default test suite.
+Set `ACTIVE_SCAFFOLD_TEST_UJS=rails-ujs` to use rails-ujs for the full suite or the reusable plugin fixture harness.
+
 ### Testing JavaScript in ActiveScaffold plugins
 
 ActiveScaffold includes an opt-in Rails system-test application for plugin JavaScript. It is not loaded by
