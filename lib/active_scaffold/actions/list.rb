@@ -268,8 +268,9 @@ module ActiveScaffold::Actions
       page_items.each(&)
     end
 
-    def each_record_in_scope(&)
-      scoped_query.each(&)
+    # Iterates in batching order, ignoring the scope's ordering.
+    def each_record_in_scope(**, &)
+      scoped_query.find_each(**, &)
     end
 
     def page_items
