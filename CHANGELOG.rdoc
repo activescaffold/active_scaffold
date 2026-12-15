@@ -1,4 +1,5 @@
 = Unreleased
+- Iterate +each_record_in_scope+ with +find_each+ to load records in batches, forwarding keyword options such as +batch_size+, +cursor+, and +order+. Iteration follows batching order rather than the scope's configured ordering.
 - Support dynamic list filter options from helpers or procs, with conditions supplied by controller methods or procs receiving the selected value.
 - Keep parent list filters out of nested links while preserving explicitly configured child filters.
 - Merge action-link parameters before caching URLs to avoid duplicate query parameters.
