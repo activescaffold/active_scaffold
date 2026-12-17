@@ -471,6 +471,49 @@ class AttributeParamsTest < ActiveSupport::TestCase
   end
 end
 
+class AttributeParamsPersistenceTest < ActiveSupport::TestCase
+  def setup
+    @controller = Controller.new
+  end
+
+  def test_saving_collection_children_after_parent_with_autosave_disabled
+    assert_collection_children_saved_after_parent(:buildings, Building, :owner_id,
+                                                  {name: 'First'}, {name: 'Second'})
+  end
+
+  def test_saving_polymorphic_collection_children_after_parent_with_autosave_disabled
+    assert_collection_children_saved_after_parent(:contacts, Contact, :contactable_id,
+                                                  {first_name: 'First'}, {first_name: 'Second'})
+  end
+
+  protected
+
+  def assert_collection_children_saved_after_parent(association_name, child_class, foreign_key, *child_attributes)
+    person = Person.new
+    reflection = Person.reflect_on_association(association_name)
+    options = reflection.options.merge(autosave: false)
+    reflection.stubs(:options).returns(options)
+    attributes = {association_name => {'0' => '', 'new_1' => child_attributes.first,
+                                       'new_2' => child_attributes.last}}.with_indifferent_access
+    columns = @controller.active_scaffold_config_for(Person).build_action_columns(:create, [association_name])
+
+    @controller.update_record_from_params(person, columns, attributes)
+    children = person.public_send(association_name).to_a
+    assert_equal 2, children.size
+    assert_equal 2, children.uniq.size
+    assert_no_difference("#{child_class}.count") { person.save! }
+    assert children.all?(&:new_record?)
+
+    assert_difference("#{child_class}.count", 2) { person.save_associated! }
+
+    assert_equal([person.id, person.id], children.map { |child| child.reload.public_send(foreign_key) })
+    assert_equal children.map(&:id).sort, person.public_send(association_name).reload.map(&:id).sort
+    assert_equal(%w[Person Person], children.map { |child| child.public_send(reflection.type) }) if reflection.type
+  ensure
+    ActiveScaffold::Registry.constraint_columns.clear
+  end
+end
+
 class Controller
   def self.helper_method(*); end
 
