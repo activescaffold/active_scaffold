@@ -1,3 +1,6 @@
+= 4.4.11
+- Preserve child foreign keys when saving nested records after a new parent with collection autosave disabled, while avoiding duplicate children in +avoid_changes+ form updates.
+
 = 4.4.10
 - Restore compatibility with jQuery 4 for scaffold reloads, browser history navigation, inline editing, column updates, and RecordSelect callbacks. Preserve XHR request methods, parameters, and headers, and replace removed jQuery utility methods.
 - Fix duplicate unsaved children when assigning inverse associations during form updates, including +render_field+ requests.
