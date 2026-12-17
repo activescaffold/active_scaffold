@@ -102,13 +102,24 @@ module ActiveScaffold
       else
         parent_record.send :"#{column.name}=", value
       end
-      # Set the inverse without adding children to the collection target again.
-      if column.association&.reverse_association&.belongs_to?
-        Array(value).each do |v|
-          v.association(column.association.reverse).inversed_from(parent_record) if v.new_record?
+      assign_new_record_inverse(parent_record, column, value, avoid_changes: avoid_changes)
+      value
+    end
+
+    def assign_new_record_inverse(parent_record, column, value, avoid_changes:)
+      return unless column.association&.reverse_association&.belongs_to?
+
+      Array(value).each do |record|
+        next unless record.new_record?
+
+        if avoid_changes
+          # Set the inverse without adding children to the collection target again.
+          record.association(column.association.reverse).inversed_from(parent_record)
+        else
+          # Mark the association updated so saving the child copies a newly saved parent's ID.
+          record.public_send(:"#{column.association.reverse}=", parent_record)
         end
       end
-      value
     end
 
     def assign_column_association(parent_record, column, attribute, value)
