@@ -6,35 +6,36 @@ Keep each topic in a separate Markdown file and update it when its implementatio
 
 At release, reconcile these drafts with the existing website documentation and publish the
 relevant additions and corrections. Remove a draft once its content has been incorporated.
-Keep installation and migration instructions in the project README, and release notes in
-CHANGELOG.rdoc. Method and module reference documentation can also be added through RDoc.
+Keep installation instructions and the [4.5 upgrade guide](../../../README.md#upgrading-to-45)
+in the project README and release notes in
+[CHANGELOG.rdoc](../../../CHANGELOG.rdoc). Method and module reference documentation
+can also be added through RDoc.
 
 ## Feature documentation inventory
 
-Reviewed against the Unreleased changelog and the local `active_scaffold-pages`
-repository on 2026-12-01. Website status refers to repository content, not a
-verified deployment.
+Reviewed against the Unreleased changelog on 2026-12-18. Website status reflects
+the local `active_scaffold-pages` review on 2026-12-01. Proposed updates below
+include drafts added since that review.
 
-| Feature | Release draft | Website repository status |
+| Feature | Release draft | Website status or proposed update |
 | --- | --- | --- |
 | API pagination and total headers | [API pagination](api-pagination.md) | Removed until 4.5: `_kb/api-list.md`, `api_pagination` |
 | Insert action columns and layout groups | [ActionColumns#insert](action-columns-insert.md) | Removed until 4.5: `_kb/api-action-columns.md`, `insert` |
 | Choices.js bridge | [Choices bridge](choices-bridge.md) | Removed until 4.5: `_kb/form_ui-types.md` and `_kb/search_ui-types.md` |
-| Dynamic list filter options and conditions | [Dynamic filters](dynamic-list-filters.md) | Missing: extend `_kb/api-filter.md` and `_kb/api-list.md` |
+| Dynamic list filters and nested links | [Dynamic filters](dynamic-list-filters.md) | Extend `_kb/api-filter.md` and `_kb/api-list.md` |
 | Per-request URL filter column hook | [parameter_filter_columns](parameter-filter-columns.md) | Removed until 4.5: `_kb/api-core.md`, marked v4.5+ |
+| Declarative custom actions | [Custom actions](custom_actions.md) | Extend `_kb/adding-custom-actions.md` with `config.custom_actions.add` |
+| Batched iteration and ordering | [each_record_in_scope](each-record-in-scope.md) | Update `_kb/api-list.md` |
+| Member authorization, association links and blank labels | [Action links](action-links.md) | Update the action link, custom action and list column documentation |
 
-The first three are the new features identified in the changelog. Dynamic
-filters are also new. The parameter-filter hook is a smaller public extension
-point within the URL-filtering changes. The other Unreleased items are fixes,
-internal or compatibility changes, removals, and migrations; they do not need
-new feature pages. Features already documented for 4.4.x remain existing features
-even when 4.5 removes their compatibility paths.
+The inventory covers new APIs and changes to existing behavior. Keep fixes
+and internal changes in the changelog. For features introduced in 4.4.x,
+update the existing website pages when 4.5 removes a compatibility path.
 
 API pagination, `ActionColumns#insert`, Choices.js, and `parameter_filter_columns`
 were checked against the local `4-4-stable` branch and are absent there. Their
 website sections were removed on 2026-12-01 to avoid documenting unreleased APIs.
 Restore them from these drafts at the 4.5 release in the indicated website pages.
-Dynamic filters have not yet been added to the website.
 
 ## Existing website documentation to review at release
 

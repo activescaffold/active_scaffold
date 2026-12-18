@@ -41,3 +41,28 @@ The first static option remains the default. For a fully dynamic filter, configu
 `options` before assigning `default_option`; without a default, no condition is applied
 until a value is selected. Dynamic defaults must match a value returned by the options
 source. Applied-filter messages use the dynamic option's label when available.
+
+## Filters on nested links
+
+Nested links drop the parent list's named filters, even when the child list
+uses the same filter name. For example, selecting `status=active` on a people
+list leaves the nested buildings list free to use its own default status.
+This applies to static and dynamic filters.
+
+To select a child filter explicitly, pass its value on the nested link:
+
+```ruby
+conf.nested.add_link :buildings, label: 'Occupied buildings',
+                                 parameters: {status: 'occupied'}
+```
+
+The buildings list receives `status=occupied` regardless of the parent filter.
+Use `dynamic_parameters` when the selection depends on the parent:
+
+```ruby
+conf.nested.add_link :buildings, label: 'Recommended buildings',
+                                 dynamic_parameters: ->(person) { {status: person.preferred_status} }
+```
+
+The callback runs for each parent, including when action link URL caching is
+enabled. The child scaffold must define the filter and handle the supplied value.

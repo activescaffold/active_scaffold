@@ -245,10 +245,117 @@ Threadsafe
 
 Threadsafe is enabled always since 4.0, and it can't be disabled.  
 
-Breaking Changes
+Upgrading to 4.5
 ----------------
 
-When upgrading from 3.x, add `active_scaffold/manifest.js` to `app/assets/config/manifest.js` to prevent issues with assets.
+Start with Ruby 3.3 or later and Rails 8.1 or later. If upgrading from 4.4,
+check both the Rails log and the browser console for deprecation warnings.
+
+### Review list filters and links
+
+Top-level URL parameters such as `?city=Madrid` no longer filter database
+columns by default. The allowed list now defaults to `[]`. If your application
+relies on these filters, enable only the columns users may query:
+
+```ruby
+active_scaffold do |config|
+  config.conditions_from_params_allowed_columns = %i[city country]
+end
+```
+
+`conditions_from_params_excluded_columns` defaults to `nil` and takes precedence
+over the allowed list. Setting the allowed list to `nil` restores filtering on
+all non-excluded columns. This can expose hidden values through matching records
+or counts. For per-request restrictions, override `parameter_filter_columns`
+and narrow the result of `super`.
+
+Named list filters work independently. Nested links drop parent filters.
+Pass any intended child filters explicitly, for example
+`config.nested.add_link :buildings, parameters: {status: 'occupied'}`.
+
+Review member action links that use `process_action_link_action`. On submission
+the security method now receives the record when available. Update zero-argument
+member checks to accept it. Custom links on association columns use the row's
+action link authorization. Check access to any associated records the action uses.
+
+### Check API responses
+
+Remove `unsafe_api_associations` from your configuration. JSON and XML exports
+now include only the primary key and `to_label` for readable associated records
+by default. If clients need more data, override `api_association_options(column, record)`
+in the controller and authorize any extra fields and nested records you include.
+
+Set `ActiveScaffold::Config::List.api_pagination` in an initializer before
+controllers load. Use `false` to keep unpaginated API responses or `true` to
+apply list pagination. Leaving it unset warns and behaves as `false` in 4.5.
+The next version will default to `true`.
+
+### Update Ruby calls and overrides
+
+Pass optional boolean arguments by keyword. For example, change
+`update_columns_options(column, scope, options, true)` to
+`update_columns_options(column, scope, options, force: true)`. Update override
+signatures and calls to `super` too. An override that only forwards arguments
+can use `...`.
+
+`each_record_in_scope` now uses Active Record's `find_each`. Check exports and
+other code that relied on the list's sort order. Use `cursor:` and `order:`
+to specify batch order, or iterate an explicitly ordered query if you need
+the exact list ordering.
+
+### Move markup into HTML translations
+
+Ordinary `as_` translations are now plain text. Move any translation containing
+markup under an `html` subkey. For example, replace the string at
+`active_scaffold.greeting` with:
+
+```yaml
+active_scaffold:
+  greeting:
+    html: "<strong>Hello, %{name}</strong>"
+```
+
+Keep calling `as_(:greeting, name: user.name)`. Rails escapes interpolated
+values unless they are already marked HTML safe.
+
+### Update JavaScript and integrations
+
+Upgrade to TinyMCE 6 or later. Replace inline JavaScript strings in DatePicker
+and TinyMCE settings with named callbacks. Register them after ActiveScaffold
+loads and before the controls initialize:
+
+```javascript
+ActiveScaffold.datepickerCallbacks.availableDate = function(date) {
+  return [date.getDay() !== 0, ''];
+};
+ActiveScaffold.tinymceCallbacks.configureEditor = function(editor) {
+  editor.on('init', function() { /* application setup */ });
+};
+```
+
+Reference the DatePicker callback in the column configuration. Use
+JSON-compatible values for other data attributes.
+
+```ruby
+config.columns[:starts_on].options[:data] = {beforeshowday: 'availableDate'}
+```
+
+Reference the TinyMCE callback in `config/tinymce.yml`:
+
+```yaml
+default:
+  setup: configureEditor
+```
+
+Remove the Semantic Attributes and FileColumn bridges and any dependency on
+`render_component`. Embedded scaffolds now load through AJAX and parent scaffolds
+refresh through `ActiveScaffold.reload`. ActiveMongoid support has also been
+removed. See [ORM Support](#orm-support) for Mongoid 9.1 limitations.
+
+Upgrading from 3.x
+------------------
+
+Add `active_scaffold/manifest.js` to `app/assets/config/manifest.js` to prevent issues with assets.
 
 Changing column settings on a request has changed, it must use `active_scaffold_config.columns.override(:name)` at least the first time. After calling `columns.override(:name)`, calling it again or calling `columns[:name]` will return the overrided column. It also supports a block. See [Per Request Configuration](https://github.com/activescaffold/active_scaffold/wiki/Per-Request-Configuration) for examples and more comprehensive explanation.
 

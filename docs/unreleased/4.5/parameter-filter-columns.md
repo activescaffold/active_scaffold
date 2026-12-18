@@ -5,10 +5,10 @@
 > `4-4-stable`. Restore the `parameter_filter_columns` section and its link from
 > `conditions_from_params_allowed_columns` for 4.5.
 
-In addition to the parameter-filtering migration, `parameter_filter_columns` is
-a protected controller override hook for choosing filterable database columns
-for the current request. It returns a hash mapping string column names to
-database column objects, rather than an array of names.
+See [Upgrading to 4.5](../../../README.md#upgrading-to-45) for the new URL
+filter defaults. The protected controller method `parameter_filter_columns`
+lets you choose filterable database columns for the current request. It
+returns a hash mapping string column names to database column objects.
 
 The default implementation applies `conditions_from_params_allowed_columns`
 and `conditions_from_params_excluded_columns`. Call `super` and narrow its result
