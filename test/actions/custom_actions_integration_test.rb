@@ -87,6 +87,8 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
   end
 
   test 'commands execute directly and GET only renders confirmation' do
+    Person.any_instance.expects(:authorized_for?).with({action: :activate_person, crud_type: :update}).twice.returns(true)
+
     get action_path(:activate)
     assert_response :success
     assert_equal 'Alice', @person.reload.first_name
@@ -107,10 +109,58 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
   end
 
   test 'collection commands execute without input' do
+    Person.expects(:authorized_for?).with({action: :activate_all, crud_type: :update}).once.returns(true)
+
     post '/custom_action_people/activate_all'
 
     assert_response :redirect
     assert_equal 'Activated', @person.reload.first_name
+  end
+
+  test 'the list disables denied member links and omits denied collection links' do
+    Person.any_instance.stubs(:authorized_for?).returns(true)
+    Person.any_instance.stubs(:authorized_for?).with(has_entries(action: :activate_person, crud_type: :update, reason: true))
+      .returns([false, 'Activation denied'])
+    Person.stubs(:authorized_for?).returns(true)
+    Person.stubs(:authorized_for?).with(has_entries(action: :activate_all, crud_type: :update, reason: true))
+      .returns([false, 'Bulk activation denied'])
+
+    get '/custom_action_people'
+
+    assert_response :success
+    assert_select 'a.activate.disabled[title=?]', 'Activation denied'
+    assert_select 'a.activate_all', count: 0
+    assert_select 'a.rename_all'
+  end
+
+  test 'dynamic collection menus omit denied links' do
+    Person.stubs(:authorized_for?).returns(true)
+    Person.stubs(:authorized_for?).with(has_entry(:action, :activate_all)).returns([false, 'Bulk activation denied'])
+
+    get '/custom_action_people.js', params: {action_links: 'collection'}, xhr: true
+
+    assert_response :success
+    assert_includes response.body, 'rename_all'
+    assert_not_includes response.body, 'activate_all'
+  end
+
+  test 'a collection submenu ignores a stray record id and keeps menu parameters out of its links' do
+    get '/custom_action_people.js', params: {action_links: 'collection.tools', id: @person.id}, xhr: true
+
+    assert_response :success
+    assert_includes response.body, 'Refresh list'
+    assert_not_includes response.body, 'Restricted command'
+    assert_not_includes response.body, 'action_links='
+    assert_not_includes response.body, "id=#{@person.id}"
+  end
+
+  test 'a conventional security hook can deny an authorized collection action' do
+    CustomActionPeopleController.any_instance.expects(:activate_all_authorized?).returns(false)
+
+    post '/custom_action_people/activate_all'
+
+    assert_response :forbidden
+    assert_equal 'Alice', @person.reload.first_name
   end
 
   test 'enforces member and collection permissions on direct requests' do

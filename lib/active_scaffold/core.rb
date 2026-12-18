@@ -142,11 +142,8 @@ module ActiveScaffold
             instance_exec(record, input, &block) if block
           end
           generated.define_method(:"prepare_#{name}") { prepare_custom_action(name) }
-          generated.define_method(:"#{name}_authorized?") do |record = nil|
-            (record || self).authorized_for?(custom_action_config(name).security_options)
-          end
-          generated.send(:protected, :"do_#{name}", :"prepare_#{name}", :"#{name}_authorized?")
-          %W[do_#{name} prepare_#{name} #{name}_authorized?].each do |hook|
+          generated.send(:protected, :"do_#{name}", :"prepare_#{name}")
+          %W[do_#{name} prepare_#{name}].each do |hook|
             generated.send(:remove_method, hook) if superclass.method_defined?(hook)
           end
         end

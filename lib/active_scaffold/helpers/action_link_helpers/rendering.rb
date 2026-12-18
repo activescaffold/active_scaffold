@@ -15,10 +15,22 @@ module ActiveScaffold
             if link.security_method_set? || controller.respond_to?(link.security_method, true)
               controller.send(link.security_method, *args)
             else
-              args.empty? || args.first.authorized_for?(crud_type: link.crud_type, action: link.action, reason: true)
+              default_action_link_authorization(link, args.first)
             end
           [auth, reason]
         end
+
+        def default_action_link_authorization(link, record)
+          custom_action = active_scaffold_config.custom_actions[link.action] if link.action
+          if custom_action && custom_action.link.equal?(link)
+            (record || active_scaffold_config.model).authorized_for?(**custom_action.security_options, reason: true)
+          elsif record
+            record.authorized_for?(crud_type: link.crud_type, action: link.action, reason: true)
+          else
+            [true, nil]
+          end
+        end
+        private :default_action_link_authorization
 
         def display_dynamic_action_group(action_link, links, record_or_ul_options = nil, ul_options = nil)
           ul_options = record_or_ul_options if ul_options.nil? && record_or_ul_options.is_a?(Hash)

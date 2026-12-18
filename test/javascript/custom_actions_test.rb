@@ -54,4 +54,17 @@ class JavascriptCustomActionsTest < ActiveScaffold::TestSupport::Javascript::Tes
     assert_no_selector '.as_adapter'
     assert_equal 'Activated', @person.reload.first_name
   end
+
+  test 'a dynamically loaded collection menu hides denied actions and refreshes the list' do
+    visit '/custom_action_people'
+    assert_selector 'tbody.records .first_name-column', text: 'Alice'
+    @person.update!(first_name: 'Updated')
+
+    click_link 'Tools'
+    within('.dynamic-menu') do
+      assert_no_link 'Restricted command', visible: :all
+      click_link 'Refresh list'
+    end
+    assert_selector 'tbody.records .first_name-column', text: 'Updated'
+  end
 end

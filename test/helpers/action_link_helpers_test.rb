@@ -5,6 +5,17 @@ require 'test_helper'
 class ActionLinkHelpersTest < ActionView::TestCase
   include ActiveScaffold::Helpers::ActionLinkHelpers
 
+  def test_a_link_to_another_controller_does_not_inherit_the_local_custom_action_permission
+    config = config_for(:person)
+    config.custom_actions.add :activate, type: :member, permission: :activate_person, submit_method: :post
+    stubs(:active_scaffold_config).returns(config)
+    link = ActiveScaffold::DataStructures::ActionLink.new(:activate, type: :member, controller: 'contacts')
+    record = mock
+    record.expects(:authorized_for?).with(crud_type: :read, action: :activate, reason: true).returns([true, nil])
+
+    assert_equal [true, nil], action_link_authorized?(link, record)
+  end
+
   def test_custom_link_on_association_column_uses_action_link_authorization
     column = stub(association: stub)
     link = stub(column: nil)

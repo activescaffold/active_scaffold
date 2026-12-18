@@ -34,6 +34,11 @@ class CustomActionPeopleController < ApplicationController
     config.custom_actions.add :guarded, type: :member, submit_method: :post, security_method: :guarded_allowed? do |record, _input|
       record.update!(first_name: 'Should not happen')
     end
+    menu = config.action_links.collection.subgroup(:tools, 'Tools')
+    menu.click_menu = true
+    menu.add :index, label: 'Refresh list', position: false
+    menu.add :activate_all, label: 'Restricted command', method: :post, position: false,
+                            security_method: :guarded_allowed?
   end
 
   protected

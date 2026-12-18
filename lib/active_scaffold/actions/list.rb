@@ -20,9 +20,14 @@ module ActiveScaffold::Actions
     protected
 
     def action_links_menu
-      @record = find_if_allowed(params[:id], :read) if params[:id]
-      @action_links = params[:action_links].split('.').reduce(active_scaffold_config.action_links) do |links, submenu|
+      path = params.delete(:action_links).split('.')
+      @action_links = path.reduce(active_scaffold_config.action_links) do |links, submenu|
         links.subgroup(submenu)
+      end
+      if @action_links.default_type == :collection
+        params.delete(:id)
+      elsif params[:id]
+        @record = find_if_allowed(params[:id], :read)
       end
       respond_to_action(:action_links_menu, action_links_menu_formats)
     end

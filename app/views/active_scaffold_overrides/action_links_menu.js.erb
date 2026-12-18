@@ -1,3 +1,2 @@
-<%= display_dynamic_action_group(@action_links,
-                                 display_action_links(@action_links, @record, for: @record, output: []).compact,
-                                 @record) %>
+<% links = display_action_links(@action_links, @record, for: @record, skip_unauthorized: @record.nil?, output: []) %>
+<%= display_dynamic_action_group(@action_links, links.compact, @record) %>

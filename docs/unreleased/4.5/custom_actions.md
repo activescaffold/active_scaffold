@@ -62,8 +62,13 @@ JavaScript row/list refresh.
 `permission` defaults to the action name. Record loading checks that permission
 with the configured CRUD type; collection actions check model authorization.
 The default CRUD type is `read` for GET, `delete` for DELETE, and `update` for
-other verbs. An explicit `crud_type` overrides it. Action-link security methods
-are checked on direct requests as well as when showing links.
+other verbs. An explicit `crud_type` overrides it.
+
+By default, the list checks the same permission when displaying the link.
+It hides denied collection links and disables denied member links. Define
+`<action>_authorized?` on the controller or set `security_method` to control
+link visibility. On a direct request, both the model permission and any
+application-defined security method must allow the action.
 
 `view` names a partial. For forms it replaces the body inside `base_form`; for
 display actions it replaces the show content and receives `record` and
