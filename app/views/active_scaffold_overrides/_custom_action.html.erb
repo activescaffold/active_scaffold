@@ -2,7 +2,7 @@
 <% if config.form? %>
   <%= render partial: 'base_form', locals: custom_action_form_options %>
 <% elsif config.view %>
-  <%= render partial: config.view, locals: {record: @record, columns: config.columns} %>
-<% elsif config.columns %>
-  <%= render partial: 'show', locals: {columns: config.columns, headline: @headline || config.title || config.link.label(@record)} %>
+  <%= render partial: config.view, locals: {record: @record, columns: custom_action_columns} %>
+<% elsif columns = custom_action_columns %>
+  <%= render partial: 'show', locals: {columns: columns, headline: @headline || config.title || config.link.label(@record)} %>
 <% end %>

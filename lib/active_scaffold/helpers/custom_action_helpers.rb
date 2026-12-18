@@ -7,7 +7,7 @@ module ActiveScaffold
       def custom_action_form_options
         config = custom_action_config
         options = {
-          form_action: config.name, columns: config.columns, method: config.submit_method,
+          form_action: config.name, columns: custom_action_columns, method: config.submit_method,
           headline: @headline || config.title || config.link.label(@record),
           body_partial: @body_partial || config.view || 'form'
         }

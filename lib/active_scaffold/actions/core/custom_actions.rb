@@ -9,12 +9,16 @@ module ActiveScaffold::Actions
         active_scaffold_config.custom_actions[name]
       end
 
+      def custom_action_columns
+        config = custom_action_config
+        @columns ? active_scaffold_config.build_action_columns(config, @columns) : config.columns
+      end
+
       def process_custom_action(name)
         config = custom_action_config(name)
         validate_custom_action_request(config)
-        reading = request.get? || request.head?
-        @action_link = config.link
-        if reading
+        if request.get? || request.head?
+          prepare_custom_action_for_read(config)
           send(:"prepare_#{name}")
           if config.submit_method == :get
             invoke_custom_action(config, @record)
@@ -25,6 +29,7 @@ module ActiveScaffold::Actions
           end
         else
           process_action_link_action(:custom_action_result, config.security_options) do |record|
+            send(:"prepare_#{name}")
             invoke_custom_action(config, record)
           end
         end
@@ -43,12 +48,11 @@ module ActiveScaffold::Actions
         end
       end
 
-      # Override prepare_<action> and call super to customize a form before it is rendered.
-      def prepare_custom_action(name)
-        config = custom_action_config(name)
+      def prepare_custom_action_for_read(config)
+        @action_link = config.link
         @record =
           if config.type == :member
-            find_if_allowed(params.require(:id), config.security_options)
+            find_if_allowed(params[:id], config.security_options)
           else
             new_model
           end
@@ -61,6 +65,14 @@ module ActiveScaffold::Actions
         args << record if config.type == :member
         args << custom_action_input if config.form?
         send(:"do_#{config.name}", *args)
+      end
+
+      def invoke_custom_action_block(name, *)
+        config = custom_action_config(name)
+        return instance_exec(*, &config.block) if config.block
+        return if config.submit_method == :get
+
+        raise "Custom action #{name} requires a block or a do_#{name} override"
       end
 
       def custom_action_input
@@ -108,7 +120,7 @@ module ActiveScaffold::Actions
       alias custom_action_respond_to_xml custom_action_result_respond_to_xml
 
       def custom_action_columns_names
-        custom_action_config.columns&.visible_columns_names || list_columns_names
+        custom_action_columns&.visible_columns_names || list_columns_names
       end
     end
   end

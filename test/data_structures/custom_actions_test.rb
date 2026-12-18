@@ -103,8 +103,7 @@ class CustomActionsTest < ActiveSupport::TestCase
     child = Class.new(CustomActionPeopleController) { active_scaffold :person }
     controller = child.new
     controller.params = ActionController::Parameters.new(id: '1', prepared: true)
-    controller.stubs(:active_scaffold_config).returns(child.active_scaffold_config)
-    controller.stubs(:find_if_allowed).returns(Person.new(first_name: 'Alice'))
+    controller.instance_variable_set(:@record, Person.new(first_name: 'Alice'))
 
     controller.send(:prepare_rename)
 

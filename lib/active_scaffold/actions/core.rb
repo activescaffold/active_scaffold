@@ -31,7 +31,7 @@ module ActiveScaffold::Actions
       base.helper_method :new_model
       base.helper_method :touch_device?
       base.helper_method :hover_via_click?
-      base.helper_method :custom_action_config
+      base.helper_method :custom_action_config, :custom_action_columns
     end
 
     include RenderField

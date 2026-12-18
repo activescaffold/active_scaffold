@@ -19,9 +19,7 @@ class CustomActionPeopleController < ApplicationController
     config.custom_actions.add :activate, type: :member, submit_method: :post, permission: :activate_person do |record|
       self.successful = record.update(first_name: 'Activated')
     end
-    config.custom_actions.add :activate_all, type: :collection, submit_method: :post do
-      Person.update_all(first_name: 'Activated')
-    end
+    config.custom_actions.add :activate_all, type: :collection, submit_method: :post
     config.custom_actions.add :rename_all, type: :collection, submit_method: :post, columns: [:first_name] do |input|
       Person.update_all(first_name: input[:first_name])
     end
@@ -37,11 +35,20 @@ class CustomActionPeopleController < ApplicationController
                             security_method: :guarded_allowed?
   end
 
+  def summary
+    @columns = ActiveScaffold::DataStructures::ActionColumns.new(:first_name) if params[:brief]
+    super
+  end
+
   protected
 
   def prepare_rename
-    super
+    @columns = %i[first_name last_name] if @record.first_name == 'Extended'
     @headline = 'Prepared rename' if params[:prepared]
+  end
+
+  def do_activate_all
+    Person.update_all(first_name: 'Activated')
   end
 
   def guarded_allowed?(_record = nil)

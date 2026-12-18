@@ -29,6 +29,33 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
     assert_select 'h4', text: 'Prepared rename'
   end
 
+  test 'record-dependent columns are prepared on GET and restored after a failed submission' do
+    @person.update!(first_name: 'Extended')
+
+    get action_path(:rename)
+    assert_response :success
+    assert_select 'form.rename input[name=?]', 'record[last_name]'
+
+    patch action_path(:rename), params: {record: {first_name: 'invalid'}}
+    assert_response :success
+    assert_includes response.body, 'Cannot rename this person'
+    assert_select 'form.rename input[name=?]', 'record[last_name]'
+
+    @person.update!(first_name: 'Alice')
+    get action_path(:rename)
+    assert_select 'form.rename input[name=?]', 'record[last_name]', count: 0
+  end
+
+  test 'dynamic form columns retain the custom action column permissions' do
+    @person.update!(first_name: 'Extended', last_name: 'Restricted')
+
+    get action_path(:rename)
+
+    assert_response :success
+    assert_select 'form.rename input[name=?]', 'record[first_name]'
+    assert_select 'form.rename input[name=?]', 'record[last_name]', count: 0
+  end
+
   test 'submissions execute in controller context with explicit record input' do
     patch action_path(:rename), params: {record: {first_name: 'Renamed'}}
 
@@ -76,6 +103,18 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
     assert_select 'form', count: 0
   end
 
+  test 'an action override can supply ActionColumns before super for HTML and API responses' do
+    get action_path(:summary), params: {brief: true}
+    assert_response :success
+    assert_select '.first_name-view', text: 'Alice'
+    assert_select '.last_name-view', count: 0
+
+    get "#{action_path(:summary)}.json", params: {brief: true}
+    assert_response :success
+    assert_equal 'Alice', response.parsed_body['first_name']
+    assert_not response.parsed_body.key?('last_name')
+  end
+
   test 'custom views can render display content or a form body' do
     get action_path(:custom_summary)
     assert_response :success
@@ -84,6 +123,14 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
     get action_path(:custom_form)
     assert_response :success
     assert_select 'form.custom_form .custom-fields input[name=?]', 'record[first_name]'
+  end
+
+  test 'an unimplemented write raises on submission' do
+    error = assert_raises(RuntimeError) do
+      post action_path(:custom_form), params: {record: {first_name: 'Changed'}}
+    end
+
+    assert_match(/block or a do_custom_form override/, error.message)
   end
 
   test 'commands execute directly and GET only renders confirmation' do
@@ -108,7 +155,7 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
     assert_equal 'Everyone', @person.reload.first_name
   end
 
-  test 'collection commands execute without input' do
+  test 'a collection command can implement do_activate_all without a block or input' do
     Person.expects(:authorized_for?).with({action: :activate_all, crud_type: :update}).once.returns(true)
 
     post '/custom_action_people/activate_all'

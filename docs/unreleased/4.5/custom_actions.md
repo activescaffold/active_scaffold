@@ -83,25 +83,60 @@ application-defined security method must allow the action.
 display actions it replaces the show content and receives `record` and
 `columns` locals. Forms use the configured columns and submission method.
 
-Each action also generates protected hooks:
+### Per-request columns and preparation
+
+Set `@columns` to an array of column names or an `ActionColumns` instance to
+override the columns for the current request. The override applies to forms,
+show views, custom partials, and JSON and XML responses. The declaration still
+determines whether the action has a form and which arguments it receives.
+
+If the choice depends on the record, override the protected `prepare_<action>`
+hook. It runs after authorization on GET, HEAD and submission, before the
+action block or `do_<action>`. For member actions, `@record` is already loaded.
+The same hook prepares the fields for a failed HTML submission.
 
 ```ruby
 def prepare_rename
-  super # Load and authorize the record before rendering.
+  @columns = %i[name legal_name] if @record.company?
   @headline = 'Choose a new name'
+end
+```
+
+The default preparation hook does nothing. Call `super` if you want to retain
+preparation from a parent controller. For setup specific to the initial page,
+check `request.get? || request.head?` inside the hook.
+
+If no record is needed, you can also set `@columns` in the public action
+before calling `super`.
+
+```ruby
+def rename
+  @columns = %i[name legal_name] if current_user.admin?
+  super
+end
+```
+
+### Execution and rendering
+
+The protected `do_<action>` hook runs on submission, or on GET/HEAD for a
+display action. Its default implementation runs the configured block.
+You can implement a write entirely in this hook without supplying a block.
+If a write has neither a block nor an override, submission raises a
+`RuntimeError`. Display actions can omit both.
+
+```ruby
+def prepare_rename
   @body_partial = 'rename_fields'
   @custom_action_form_options = {multipart: true, submit_text: 'Rename'}
 end
 
 def do_rename(record, input)
-  # Override execution, or call super to run the configured block.
-  super
+  self.successful = record.update(name: input[:name])
 end
 ```
 
-`prepare_<action>` runs on GET/HEAD, including display actions, before the
-optional GET block. `do_<action>` runs on submissions, or on GET/HEAD for a GET
-action. The view helper `custom_action_form_options` can also be overridden in
+Call `super` in `do_<action>` to run a configured block as part of your override.
+The view helper `custom_action_form_options` can also be overridden in
 an application helper to customize the locals supplied to `base_form`.
 The shared `custom_action_respond_to_*` methods
 render initial content; `custom_action_result_respond_to_*` handle writes.
