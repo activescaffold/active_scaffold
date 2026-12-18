@@ -117,6 +117,19 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
     assert_equal 'Activated', @person.reload.first_name
   end
 
+  test 'non-form hooks receive only the member record or no arguments for collections' do
+    CustomActionPeopleController.any_instance.expects(:do_summary).with(@person)
+    CustomActionPeopleController.any_instance.expects(:do_activate).with(@person)
+    CustomActionPeopleController.any_instance.expects(:do_activate_all).with
+
+    get action_path(:summary), params: {record: 'ignored'}
+    assert_response :success
+    post action_path(:activate), params: {record: 'ignored'}
+    assert_response :redirect
+    post '/custom_action_people/activate_all', params: {record: 'ignored'}
+    assert_response :redirect
+  end
+
   test 'the list disables denied member links and omits denied collection links' do
     Person.any_instance.stubs(:authorized_for?).returns(true)
     Person.any_instance.stubs(:authorized_for?).with(has_entries(action: :activate_person, crud_type: :update, reason: true))
@@ -231,11 +244,11 @@ class CustomActionsIntegrationTest < ActionDispatch::IntegrationTest
   test 'generated execution hooks can be overridden and call super' do
     controller = CustomActionPeopleController.new
     controller.stubs(:active_scaffold_config).returns(CustomActionPeopleController.active_scaffold_config)
-    controller.define_singleton_method(:do_activate) do |record, input|
-      super(record, input)
+    controller.define_singleton_method(:do_activate) do |record|
+      super(record)
       record.update!(last_name: 'Overridden')
     end
-    controller.send(:do_activate, @person, {})
+    controller.send(:do_activate, @person)
 
     assert_equal 'Activated', @person.reload.first_name
     assert_equal 'Overridden', @person.last_name

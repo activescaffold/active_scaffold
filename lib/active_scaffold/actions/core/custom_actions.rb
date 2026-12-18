@@ -17,7 +17,7 @@ module ActiveScaffold::Actions
         if reading
           send(:"prepare_#{name}")
           if config.submit_method == :get
-            send(:"do_#{name}", (@record if config.type == :member), custom_action_input(config))
+            invoke_custom_action(config, @record)
             respond_to_action(:custom_action)
           else
             response = config.form? || config.view || config.link.position ? :custom_action : :action_confirmation
@@ -25,8 +25,7 @@ module ActiveScaffold::Actions
           end
         else
           process_action_link_action(:custom_action_result, config.security_options) do |record|
-            # Collection actions receive a new record for form rendering, but no target record when executed.
-            send(:"do_#{name}", record, custom_action_input(config))
+            invoke_custom_action(config, record)
           end
         end
       end
@@ -57,8 +56,15 @@ module ActiveScaffold::Actions
         raise ActiveScaffold::ActionNotAllowed unless action_link_authorized?(config.link, record)
       end
 
-      def custom_action_input(config)
-        input = config.form? ? params.require(:record) : params[:record] || ActionController::Parameters.new
+      def invoke_custom_action(config, record)
+        args = []
+        args << record if config.type == :member
+        args << custom_action_input if config.form?
+        send(:"do_#{config.name}", *args)
+      end
+
+      def custom_action_input
+        input = params.require(:record)
         raise ActionController::BadRequest, 'Expected record parameters' unless input.is_a?(ActionController::Parameters)
 
         input

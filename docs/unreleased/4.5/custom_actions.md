@@ -27,7 +27,7 @@ end
 
 `type: :member` or `type: :collection` is required. The definition adds an
 action link and generates a public controller action. Collection actions use
-collection routes and receive `nil` as their record argument.
+collection routes.
 
 | Definition | Link | Behavior |
 | --- | --- | --- |
@@ -48,11 +48,20 @@ Without columns, an omitted `position` defaults to `false`. With columns, the
 usual member/collection position defaults apply. `confirm` also applies to the
 generated form submission.
 
-The block executes in controller context. It receives the authorized record
-and `params[:record]` as an `ActionController::Parameters` object. Forms require
-that parameter. Commands and display actions receive an empty parameters
-object when it is absent. Columns do not automatically assign or save values;
-the block chooses which input to use. For mass assignment, explicitly permit
+The block executes in controller context. The block and the `do_<action>`
+hook receive the same arguments.
+
+| Action type | Form submission | Command or display |
+| --- | --- | --- |
+| Member | `record, input` | `record` |
+| Collection | `input` | No arguments |
+
+`record` is the authorized member record. Forms require `params[:record]` and
+pass it as an `ActionController::Parameters` object named `input`. Commands and
+display actions can access request parameters through `params`.
+
+Columns do not automatically assign or save values. The block chooses which
+input to use. For mass assignment, explicitly permit
 the desired attributes. Set `self.successful = false` and add record errors to
 report failure. Failed HTML form submissions render the form and errors;
 JavaScript submissions use the existing action-link response to retain the

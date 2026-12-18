@@ -137,9 +137,9 @@ module ActiveScaffold
         active_scaffold_config.custom_actions.each do |action|
           name = action.name
           generated.define_method(name) { process_custom_action(name) }
-          generated.define_method(:"do_#{name}") do |record, input|
+          generated.define_method(:"do_#{name}") do |*args|
             block = custom_action_config(name).block
-            instance_exec(record, input, &block) if block
+            instance_exec(*args, &block) if block
           end
           generated.define_method(:"prepare_#{name}") { prepare_custom_action(name) }
           generated.send(:protected, :"do_#{name}", :"prepare_#{name}")
