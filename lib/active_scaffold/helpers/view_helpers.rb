@@ -9,6 +9,7 @@ module ActiveScaffold
       include ActiveScaffold::Helpers::JavascriptHelpers
       include ActiveScaffold::Helpers::IdHelpers
       include ActiveScaffold::Helpers::ActionLinkHelpers
+      include ActiveScaffold::Helpers::CustomActionHelpers
       include ActiveScaffold::Helpers::AssociationHelpers
       include ActiveScaffold::Helpers::PaginationHelpers
       include ActiveScaffold::Helpers::ListColumnHelpers

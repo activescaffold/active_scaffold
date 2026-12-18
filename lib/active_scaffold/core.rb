@@ -65,6 +65,7 @@ module ActiveScaffold
         # Defines attribute readers so record.send does not find protected/private methods instead.
         active_scaffold_config.model.define_attribute_methods if active_scaffold_config.active_record?
         _load_action_modules
+        _load_custom_actions
         _add_sti_create_links if active_scaffold_config.add_sti_create_links?
         ActiveScaffold::Config::Core.custom_modules.each { |mod| include mod }
         active_scaffold_config.custom_modules.each { |mod| include mod }
@@ -130,6 +131,28 @@ module ActiveScaffold
         end
       end
       private :_load_action_modules
+
+      def _load_custom_actions
+        generated = Module.new
+        active_scaffold_config.custom_actions.each do |action|
+          name = action.name
+          generated.define_method(name) { process_custom_action(name) }
+          generated.define_method(:"do_#{name}") do |record, input|
+            block = custom_action_config(name).block
+            instance_exec(record, input, &block) if block
+          end
+          generated.define_method(:"prepare_#{name}") { prepare_custom_action(name) }
+          generated.define_method(:"#{name}_authorized?") do |record = nil|
+            (record || self).authorized_for?(custom_action_config(name).security_options)
+          end
+          generated.send(:protected, :"do_#{name}", :"prepare_#{name}", :"#{name}_authorized?")
+          %W[do_#{name} prepare_#{name} #{name}_authorized?].each do |hook|
+            generated.send(:remove_method, hook) if superclass.method_defined?(hook)
+          end
+        end
+        include generated
+      end
+      private :_load_custom_actions
 
       def _run_after_config_callbacks
         active_scaffold_config.class.after_config_callbacks.each do |callback|

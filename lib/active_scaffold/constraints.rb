@@ -56,6 +56,13 @@ module ActiveScaffold
 
         action.columns.constraint_columns = constrained_fields
       end
+      register_custom_action_constraints(constrained_fields)
+    end
+
+    def register_custom_action_constraints(constrained_fields)
+      active_scaffold_config.custom_actions.filter_map(&:columns).each do |columns|
+        columns.constraint_columns = constrained_fields
+      end
     end
 
     # Returns search conditions based on the current scaffold constraints.

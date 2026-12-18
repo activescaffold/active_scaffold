@@ -166,7 +166,7 @@ module ActiveScaffold::Config
 
     # action links are used by actions to tie together. they appear as links for each record, or general links for the
     # ActiveScaffold.
-    attr_reader :action_links
+    attr_reader :action_links, :custom_actions
 
     # a generally-applicable name for this ActiveScaffold ... will be used for generating page/section headers
     attr_writer :label
@@ -230,6 +230,7 @@ module ActiveScaffold::Config
       @conditions_from_params_excluded_columns = self.class.conditions_from_params_excluded_columns&.dup
       @sti_create_links = self.class.sti_create_links
       @action_links = self.class.action_links.clone # inherit from the global set of action links
+      @custom_actions = ActiveScaffold::DataStructures::CustomActions.new(self)
       @timestamped_messages = self.class.timestamped_messages
       @highlight_messages = self.class.highlight_messages
     end

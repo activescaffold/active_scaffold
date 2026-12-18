@@ -32,6 +32,21 @@ Rails.application.routes.draw do
     concerns :active_scaffold, except: %i[mark]
   end
   resources :special_people, concerns: :active_scaffold
+  resources :custom_action_people do
+    member do
+      match :rename, via: %i[get patch post]
+      match :summary, via: %i[get post]
+      match :activate, via: %i[get post]
+      match :guarded, via: %i[get post]
+      get :custom_summary
+      match :custom_form, via: %i[get post]
+    end
+    collection do
+      match :rename_all, via: %i[get post]
+      post :activate_all
+      post :activate
+    end
+  end
   resources :standalone_people, only: %i[show edit update]
 
   # Tabs test models

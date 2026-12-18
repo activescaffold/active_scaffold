@@ -48,6 +48,7 @@ options = as_element_attributes(
   method: method,
   data: {loading: defined?(loading) ? loading : true}
 )
+options = options.smart_merge(html_options) if local_assigns[:html_options]
 
 url_options = signed_url_options(url_options)
 if xhr && multipart # file_uploads

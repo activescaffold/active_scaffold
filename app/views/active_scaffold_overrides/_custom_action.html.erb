@@ -1,0 +1,8 @@
+<% config = custom_action_config %>
+<% if config.form? %>
+  <%= render partial: 'base_form', locals: custom_action_form_options %>
+<% elsif config.view %>
+  <%= render partial: config.view, locals: {record: @record, columns: config.columns} %>
+<% elsif config.columns %>
+  <%= render partial: 'show', locals: {columns: config.columns, headline: @headline || config.title || config.link.label(@record)} %>
+<% end %>

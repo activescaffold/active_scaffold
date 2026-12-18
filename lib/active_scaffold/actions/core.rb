@@ -5,6 +5,7 @@ require 'active_scaffold/actions/core/record_building'
 require 'active_scaffold/actions/core/controller_support'
 require 'active_scaffold/actions/core/responding'
 require 'active_scaffold/actions/core/action_link_handling'
+require 'active_scaffold/actions/core/custom_actions'
 
 module ActiveScaffold::Actions
   module Core
@@ -30,6 +31,7 @@ module ActiveScaffold::Actions
       base.helper_method :new_model
       base.helper_method :touch_device?
       base.helper_method :hover_via_click?
+      base.helper_method :custom_action_config
     end
 
     include RenderField
@@ -37,6 +39,7 @@ module ActiveScaffold::Actions
     include ControllerSupport
     include Responding
     include ActionLinkHandling
+    include CustomActions
 
     protected
 
