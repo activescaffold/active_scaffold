@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'active_scaffold/data_structures/column_constraints'
+
 module ActiveScaffold::DataStructures
   module ColumnConfiguration
     extend ActiveSupport::Concern
@@ -140,6 +142,10 @@ module ActiveScaffold::DataStructures
     # if local sorting shouldn't be used for this column at all
     def skip_local_sorting?
       @skip_local_sorting == true
+    end
+
+    def constraints(action = nil)
+      ColumnConstraints.new(self, action)
     end
 
     def required?(action = nil)

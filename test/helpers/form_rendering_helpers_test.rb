@@ -11,6 +11,8 @@ class NumericalConstraintsModel < ActiveScaffold::Tableless
   validates :odd_number, numericality: {only_integer: true, odd: true, greater_than_or_equal_to: 0}
   validates :even_number, numericality: {only_integer: true, even: true, greater_than_or_equal_to: 1}
   validates :decimal_number, numericality: true
+  validates :decimal_number, numericality: {greater_than: 2}, on: :create
+  validates :decimal_number, numericality: {less_than: 10}, on: :update
   validates :equal_number, numericality: {equal_to: 7}
 end
 
@@ -100,6 +102,17 @@ class FormRenderingHelpersTest < ActionView::TestCase
     column.stubs(:column).returns(stub(scale: 3))
 
     assert_equal({min: nil, max: nil, step: '0.001'}, column_numerical_constraints(column, {}))
+  end
+
+  def test_numeric_forms_apply_the_record_context_and_do_not_cache_request_options
+    column = ActiveScaffold::DataStructures::Column.new(:decimal_number, NumericalConstraintsModel)
+    create = stub(persisted?: false)
+    update = stub(persisted?: true)
+
+    assert_equal 2, numerical_constraints_for_column(column, object: create)[:min]
+    assert_equal 10, numerical_constraints_for_column(column, object: update)[:max]
+    assert_nil numerical_constraints_for_column(column, object: update)[:min]
+    assert_equal 4, numerical_constraints_for_column(column, object: create, min: 4)[:min]
   end
 
   def test_equal_to_validation_sets_equal_minimum_and_maximum

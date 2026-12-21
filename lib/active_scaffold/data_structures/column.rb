@@ -269,20 +269,23 @@ module ActiveScaffold::DataStructures
     end
 
     def validator_force_required?(val)
-      return false if val.options[:if] || val.options[:unless]
+      return false if val.options.values_at(:if, :unless, :allow_nil, :allow_blank).any?
 
       case val
       when ActiveModel::Validations::PresenceValidator
         validator_required_on(val)
       when ActiveModel::Validations::InclusionValidator
-        if !val.options[:allow_nil] && !val.options[:allow_blank] && !inclusion_validator_for_checkbox?(val)
-          validator_required_on(val)
-        end
+        values = val.options[:in] || val.options[:within]
+        return false if (values.is_a?(Array) || values.is_a?(::Set)) && values.include?(nil)
+
+        validator_required_on(val) unless inclusion_validator_for_checkbox?(val)
       end
     end
 
     def validator_required_on(val)
-      val.options[:on] ? Array(val.options[:on]) : true
+      return true unless val.options[:on] || val.options[:except_on]
+
+      Array(val.options[:on] || %i[create update]) - Array(val.options[:except_on])
     end
 
     def inclusion_validator_for_checkbox?(val)
