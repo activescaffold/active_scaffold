@@ -54,7 +54,7 @@
     jQuery('textarea.mceEditor', this).each(function() { tinymce.remove('#'+jQuery(this).attr('id')); });
   });
   /* for persistent update forms */
-  jQuery(document).on('ajax:complete', 'form.as_form', function() {
+  jQuery(document).on('as:request:complete', 'form.as_form', function() {
     jQuery('textarea.mceEditor', this).each(loadTinyMCE);
   });
   /* enable tinymce textarea after form open or page load */

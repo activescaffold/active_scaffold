@@ -70,6 +70,7 @@
     // A script response can remove the source before ajax:complete bubbles.
     // Keep the original element in the same detail object for the whole request.
     function requestEvents(element, method, url) {
+      const form = element.closest?.('form.as_form');
       const scaffold = element.closest?.('.active-scaffold, .active-scaffold-component');
       const detail = {
         element, method: method.toUpperCase(), url: new URL(url, document.baseURI).href,
@@ -77,7 +78,7 @@
       };
 
       function emit(phase) {
-        const target = element.isConnected ? element : (scaffold?.isConnected ? scaffold : document);
+        const target = [element, form, scaffold].find(node => node?.isConnected) || document;
         return target.dispatchEvent(new CustomEvent('as:request:' + phase, {
           bubbles: true, cancelable: phase === 'before', detail
         }));
@@ -87,60 +88,69 @@
         headers: detail.headers,
         before: () => emit('before'),
         send: () => emit('send'),
-        finish(outcome, status, responseText) {
+        outcome(phase, status, responseText) {
           detail.status = status;
           detail.responseText = responseText;
-          emit(outcome);
-          emit('complete');
-        }
+          emit(phase);
+        },
+        complete: () => emit('complete')
       };
     }
 
-    // Field updates use $.ajax and also fire UJS events. Share the pending
-    // send callback so each transport only starts one lifecycle.
-    const pendingSends = new WeakMap();
+    // Forward UJS events synchronously so existing ajax:* callbacks see the
+    // updated UI. Transport callbacks cover detached elements and direct AJAX.
+    const requests = new WeakMap();
 
     function sendRequest(xhr) {
-      const send = pendingSends.get(xhr);
-      pendingSends.delete(xhr);
-      if (send) send();
+      const request = requests.get(xhr);
+      if (!request || request.sent) return;
+      request.sent = true;
+      request.events.send();
+    }
+
+    function requestOutcome(xhr, phase) {
+      const request = requests.get(xhr);
+      if (!request || request.outcome) return;
+      request.outcome = phase;
+      request.events.outcome(phase, xhr.status || 0, xhr.responseText ?? null);
+    }
+
+    function finishRequest(xhr, phase) {
+      const request = requests.get(xhr);
+      if (!request) return;
+      if (phase) requestOutcome(xhr, phase);
+      if (!request.outcome) return;
+      requests.delete(xhr);
+      request.events.complete();
     }
 
     function prepareRequest(element, xhr, settings) {
       const events = requestEvents(element, settings.type, settings.url);
-      function finish(outcome) {
-        pendingSends.delete(xhr);
-        events.finish(outcome, xhr.status || 0, xhr.responseText ?? null);
-      }
-
+      requests.set(xhr, {events});
       if (!events.before()) {
-        queueMicrotask(() => finish('abort'));
+        queueMicrotask(() => finishRequest(xhr, 'abort'));
         return false;
       }
       for (const [name, value] of Object.entries(events.headers)) xhr.setRequestHeader(name, value);
 
       if (xhr.done) {
-        // jQuery registers the UJS callbacks after beforeSend. Let them finish
-        // rendering and restoring controls before publishing the outcome.
-        pendingSends.set(xhr, events.send);
-        xhr.done(() => queueMicrotask(() => finish('success')));
+        // jQuery registers the UJS callbacks after beforeSend. Run the
+        // fallback after those callbacks have had a chance to fire.
+        xhr.done(() => queueMicrotask(() => finishRequest(xhr, 'success')));
         xhr.fail((_, status) => {
           const aborted = status === 'abort' || status === 'canceled';
-          queueMicrotask(() => finish(aborted ? 'abort' : 'error'));
+          queueMicrotask(() => finishRequest(xhr, aborted ? 'abort' : 'error'));
         });
       } else {
         // rails-ujs uses a native XHR and may still veto it in ajax:send.
-        let started = false, aborted = false;
-        xhr.addEventListener('loadstart', () => {
-          started = true;
-          events.send();
-        });
+        let aborted = false;
+        xhr.addEventListener('loadstart', () => sendRequest(xhr));
         xhr.addEventListener('abort', () => { aborted = true; });
         xhr.addEventListener('loadend', () => {
           const success = xhr.status >= 200 && xhr.status < 300;
-          finish(aborted ? 'abort' : success ? 'success' : 'error');
+          finishRequest(xhr, aborted ? 'abort' : success ? 'success' : 'error');
         });
-        queueMicrotask(() => { if (!started) finish('abort'); });
+        queueMicrotask(() => { if (!requests.get(xhr)?.sent) finishRequest(xhr, 'abort'); });
       }
       return true;
     }
@@ -159,19 +169,31 @@
 
     // Only bridge controls owned by ActiveScaffold. A nested link's event
     // also bubbles through its form, so match the actual source exactly.
-    const remoteControls = 'form.as_form, a.as_action, a.as_sort, a.as_paginate, a.as_cancel, ' +
+    const remoteControls = '[data-as-request], form.as_form, a.as_action, a.as_sort, a.as_paginate, a.as_cancel, ' +
       'a.as-js-button, a.load-embedded, .active-scaffold select.action_group[data-remote="url"]';
     $(document).on('ajax:beforeSend', remoteControls, function(event, xhr, settings) {
       if (this !== event.target) return;
       if (Array.isArray(event.detail)) [xhr, settings] = event.detail;
-      if (!xhr || !settings || pendingSends.has(xhr)) return;
+      if (!xhr || !settings || requests.has(xhr)) return;
       if (!prepareRequest(this, xhr, settings)) {
         event.stopImmediatePropagation();
         return false;
       }
     });
-    $(document).on('ajax:send', function(event, xhr) {
+    $(document).on('ajax:send', remoteControls, function(event, xhr) {
       if (xhr) sendRequest(xhr);
+    });
+    $(document).on('ajax:success', remoteControls, function(event, data, status, xhr) {
+      requestOutcome(xhr || event.detail?.[2], 'success');
+    });
+    $(document).on('ajax:error', remoteControls, function(event, xhr) {
+      xhr = event.detail?.[2] || xhr;
+      // Status zero can be either an abort or a network failure. The
+      // transport can distinguish them once the native abort event fires.
+      if (xhr?.status) requestOutcome(xhr, 'error');
+    });
+    $(document).on('ajax:complete', remoteControls, function(event, xhr) {
+      finishRequest(xhr || event.detail?.[0]);
     });
 
     /*
@@ -587,7 +609,7 @@
       },
 
       create_record_row_from_url: function(action_link, url, options) {
-        scaffoldAjax(action_link.tag[0], {
+        scaffoldAjax(action_link.scaffold()[0], {
           url,
           success(row) {
             ActiveScaffold.create_record_row(action_link.scaffold(), row, options);
@@ -926,8 +948,6 @@
               jQuery(last_focus).blur();
               ActiveScaffold.last_focus = last_focus;
             }
-            //ActiveScaffold.disable_form(as_form); // not needed: called from on('ajax:beforeSend', 'form.as_form')
-
             var source = jQuery.rails === window.Rails ? element[0] : element;
             if (jQuery.rails.fire(source, 'ajax:beforeSend', [xhr, settings])) {
               element.trigger('ajax:send', xhr);
@@ -1347,36 +1367,6 @@
     });
 
     jQuery(document).ready(function($) {
-      /* It should not be needed, latest chrome is caching by itself
-        if (ActiveScaffold.config.conditional_get) jQuery.ajaxSettings.ifModified = true;
-        jQuery(document).on('ajax:beforeSend', function(event, xhr, settings){
-          xhr.cacheUrl = settings.url;
-        });
-        jQuery(document).on('ajax:success', function(event, data, status, xhr){
-          var etag=xhr.getResponseHeader("etag");
-          if (etag && xhr.status==304) {
-            var key = etag + xhr.cacheUrl;
-            xhr.responseText=jQuery(document).data(key);
-            var conv = jQuery(document).data('type-'+key);
-            if (conv) conv(xhr.responseText);
-          }
-        });
-        jQuery(document).ajaxComplete(function(event, xhr, settings){
-          var etag=xhr.getResponseHeader("etag");
-          if (etag && settings.ifModified && xhr.responseText) {
-            var key = etag + xhr.cacheUrl;
-            jQuery(document).data(key, xhr.responseText);
-            var contentType = xhr.getResponseHeader('Content-Type');
-            for(var s in settings.contents) {
-              if (settings.contents[s].test(contentType)) {
-                var conv = settings.converters['text '+s];
-                if (typeof conv == 'function') jQuery(document).data('type-'+key, conv);
-                break;
-              }
-            }
-          }
-        });
-      */
       if (/1\.[2-7]\..*/.test(jQuery().jquery)) {
         var error = 'ActiveScaffold requires jquery 1.8.0 or greater, please use jquery-rails 2.1.x gem or greater';
         if (typeof console != 'undefined') console.error(error);
@@ -1392,36 +1382,25 @@
           });
         }
       });
-      jQuery(document).on('ajax:beforeSend', 'form.as_form', function(event) {
-        var as_form = jQuery(this).closest("form");
-        if (as_form.data('loading') == true) {
-          if (!jQuery(event.target).data('skip-disable-form')) ActiveScaffold.disable_form(as_form);
-        }
-        return true;
+      const disabledFormRequests = new WeakSet();
+      jQuery(document).on('as:request:send', 'form.as_form', function(event) {
+        const form = jQuery(this);
+        if (!form.data('loading') || jQuery(event.target).data('skip-disable-form')) return;
+        disabledFormRequests.add(event.detail);
+        ActiveScaffold.disable_form(form);
       });
-
-      jQuery(document).on('ajax:complete', 'form.as_form', function(event) {
-        var as_form = jQuery(this).closest("form");
-        if (as_form.data('loading') == true) {
-          ActiveScaffold.enable_form(as_form);
-        }
+      jQuery(document).on('as:request:complete', 'form.as_form', function(event) {
+        if (disabledFormRequests.delete(event.detail)) ActiveScaffold.enable_form(jQuery(this));
       });
-      jQuery(document).on('ajax:complete', 'form.live', function(event) {
-        ActiveScaffold.focus_first_element_of_form(jQuery(this).closest("form"));
+      jQuery(document).on('as:request:complete', 'form.live', function() {
+        ActiveScaffold.focus_first_element_of_form(jQuery(this));
       });
       jQuery(document).on('keyup keypress', 'form.search.live input', function(e) {
         if (e.keyCode == 13) e.preventDefault();
       });
-      jQuery(document).on('ajax:error', 'form.as_form', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'form.as_form', function(event) {
         var as_div = jQuery(this).closest("div.active-scaffold");
-        if (as_div.length) {
-          ActiveScaffold.report_500_response(as_div, xhr);
-        }
+        if (as_div.length) ActiveScaffold.report_500_response(as_div, event.detail);
       });
       jQuery(document).on('submit', 'form.as_form:not([data-remote])', function(event) {
         var as_form = jQuery(this).closest("form"), form_id = as_form.attr('id'), iframe, interval, doc, cookie;
@@ -1447,7 +1426,9 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:before', 'a.as_action[data-prompt]', function(e, xhr, settings){
+      // ajax:before runs before UJS resolves URLs and serializes parameters.
+      // Local actions can also stop here without starting a request.
+      jQuery(document).on('ajax:before', 'a.as_action[data-prompt]', function(e) {
         var link = jQuery(this), value = prompt(link.data('prompt'));
         if (value) {
           link.data('params', jQuery.param({value: value}));
@@ -1463,24 +1444,18 @@
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
         return !action_link || !action_link.is_disabled();
       });
-      jQuery(document).on('ajax:send', 'a.as_action', function() {
+      jQuery(document).on('as:request:send', 'a.as_action', function() {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
         if (!action_link) return;
         if (action_link.position == 'popup') ActiveScaffold.open_popup('<div class="loading"></div>', action_link);
         if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','visible');
         action_link.disable();
       });
-      jQuery(document).on('ajax:success', 'a.as_action', function(event, response) {
-        if (event.detail && !response) {
-          response = event.detail[0];
-          // rails-ujs parses text/html responses into a Document, which cannot be inserted and
-          // loses table rows parsed outside a table, so use the raw response from the XHR.
-          if (response instanceof Document && event.detail[2]) response = event.detail[2].responseText;
-        }
+      jQuery(document).on('as:request:success', 'a.as_action', function(event) {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
         if (action_link) {
           if (action_link.position) {
-            action_link.insert(response);
+            action_link.insert(event.detail.responseText);
             if (action_link.hide_target) action_link.target.hide();
             if (action_link.hide_content) action_link.content.hide();
           } else {
@@ -1495,15 +1470,11 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:error', 'a.as_action', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error as:request:abort', 'a.as_action', function(event) {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
         if (action_link) {
-          ActiveScaffold.report_500_response(action_link.scaffold_id(), xhr);
+          if (event.type === 'as:request:abort' && !action_link.is_disabled()) return;
+          if (event.type === 'as:request:error') ActiveScaffold.report_500_response(action_link.scaffold_id(), event.detail);
           if (action_link.position == 'popup') action_link.close();
           if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','hidden');
           action_link.enable();
@@ -1514,13 +1485,13 @@
         'ajax:before': function () {
           var url = jQuery('option:selected', this).data('url');
           jQuery(this).attr('data-url', url).data('url', url);
-        }, 'ajax:send': function () {
+        }, 'as:request:send': function () {
           var $this = jQuery(this), indicator_id = $this.data('loading-indicator-id'),
             $indicator = indicator_id ? jQuery('#' + indicator_id) : jQuery();
           if (!$indicator.length) $indicator = $this.parent().find('.loading-indicator');
           if (!$indicator.length) $indicator = $this.closest('.active-scaffold-header').find('.loading-indicator:first');
           $indicator.css('visibility', 'visible');
-        }, 'ajax:complete': function () {
+        }, 'as:request:complete': function () {
           var $this = jQuery(this), indicator_id = $this.data('loading-indicator-id'),
             $indicator = indicator_id ? jQuery('#' + indicator_id) : jQuery();
           if (!$indicator.length) $indicator = $this.parent().find('.loading-indicator');
@@ -1542,7 +1513,7 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:success', 'a.as_cancel', function(event) {
+      jQuery(document).on('as:request:success', 'a.as_cancel', function(event) {
         var link = jQuery(this), action_link = ActiveScaffold.find_action_link(link);
 
         if (action_link && action_link.position) {
@@ -1554,15 +1525,10 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:error', 'a.as_cancel', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'a.as_cancel', function(event) {
         var action_link = ActiveScaffold.find_action_link(jQuery(this));
         if (action_link) {
-          ActiveScaffold.report_500_response(action_link.scaffold_id(), xhr);
+          ActiveScaffold.report_500_response(action_link.scaffold_id(), event.detail);
         }
         return true;
       });
@@ -1581,19 +1547,15 @@
           }
         }
       });
-      jQuery(document).on('ajax:send', 'a.as_sort', function() {
+      jQuery(document).on('as:request:send', 'a.as_sort', function() {
         jQuery(this).closest('th').addClass('loading');
       });
-      jQuery(document).on('ajax:error', 'a.as_sort', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'a.as_sort', function(event) {
         var as_scaffold = jQuery(this).closest('.active-scaffold');
-        ActiveScaffold.report_500_response(as_scaffold, xhr);
+        ActiveScaffold.report_500_response(as_scaffold, event.detail);
+      });
+      jQuery(document).on('as:request:complete', 'a.as_sort', function() {
         jQuery(this).closest('th').removeClass('loading');
-        return true;
       });
       jQuery(document).on('mouseenter mouseleave', 'td.in_place_editor_field', function(event) {
         var td = jQuery(this), span = td.find('span.in_place_editor_field');
@@ -1628,22 +1590,17 @@
         var file_line = jQuery(this).closest('.file-input-controls');
         file_line.find('.remove_file').val('false');
       });
-      jQuery(document).on('ajax:send', 'a.as_paginate',function(event) {
+      jQuery(document).on('as:request:send', 'a.as_paginate', function() {
         var as_paginate = jQuery(this);
         as_paginate.prevAll('img.loading-indicator').css('visibility','visible');
         return true;
       });
-      jQuery(document).on('ajax:error', 'a.as_paginate', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'a.as_paginate', function(event) {
         var as_scaffold = jQuery(this).closest('.active-scaffold');
-        ActiveScaffold.report_500_response(as_scaffold, xhr);
+        ActiveScaffold.report_500_response(as_scaffold, event.detail);
         return true;
       });
-      jQuery(document).on('ajax:complete', 'a.as_paginate', function(event) {
+      jQuery(document).on('as:request:complete', 'a.as_paginate', function(event) {
         jQuery(this).prevAll('img.loading-indicator').css('visibility','hidden');
         return true;
       });
@@ -1657,7 +1614,7 @@
           return true;
         } else return false;
       });
-      jQuery(document).on('ajax:complete', '.action_group.dyn > .dynamic-menu a', function(event) {
+      jQuery(document).on('as:request:complete', '.action_group.dyn > .dynamic-menu a', function(event) {
         var action_link = ActiveScaffold.find_action_link(event.target), link = jQuery(event.target);
         if (action_link && action_link.loading_indicator) action_link.loading_indicator.css('visibility', 'hidden');
         setTimeout(function() {

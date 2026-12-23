@@ -30,6 +30,48 @@ class JavascriptRequestEventsTest < ActiveScaffold::TestSupport::Javascript::Tes
                  evaluate_script('[jqueryDetail.method, new URL(jqueryDetail.url).pathname, jqueryDetail.status, jqueryDetail.responseText]')
   end
 
+  test 'plugin links participate once and release the form when the link is removed' do
+    visit_javascript_fixture <<~HTML
+      <form class="as_form" id="plugin-form" data-loading="true">
+        <input id="field">
+        <a class="dup" href="/request_probe" data-remote="true" data-as-request="true">Duplicate</a>
+      </form>
+    HTML
+    observe_requests
+    execute_script <<~JS
+      document.addEventListener('as:request:send', () => {
+        window.disabledWhileSending = document.querySelector('#field').disabled;
+        document.querySelector('.dup').remove();
+      });
+    JS
+
+    click_link 'Duplicate'
+    assert_phases %w[before send success complete]
+    assert_javascript 'disabledWhileSending'
+    assert_javascript 'events.at(-1).target.id === "plugin-form" && events.at(-1).detail.element.matches(".dup")'
+    assert_selector '#field:enabled'
+  end
+
+  test 'form handlers and TinyMCE respond to native events without requiring UJS events' do
+    visit_javascript_fixture <<~HTML
+      <form class="as_form" id="edit-form" data-loading="true">
+        <textarea id="notes" class="mceEditor"></textarea>
+      </form>
+    HTML
+    execute_script 'window.tinymce = { init(options) { window.initializedEditor = options.selector; } }'
+    execute_script File.read(File.expand_path('../../app/assets/javascripts/active_scaffold/tiny_mce_bridge.js', __dir__))
+    execute_script <<~JS
+      const form = document.querySelector('#edit-form');
+      const detail = {element: form};
+      window.dispatchPhase = phase => form.dispatchEvent(new CustomEvent('as:request:' + phase, {bubbles: true, detail}));
+      dispatchPhase('send');
+    JS
+    assert_selector '#notes:disabled'
+    execute_script "dispatchPhase('complete')"
+    assert_selector '#notes:enabled'
+    assert_equal '#notes', evaluate_script('initializedEditor')
+  end
+
   test 'HTTP errors finish once and unrelated UJS controls are ignored' do
     visit_javascript_fixture <<~HTML
       <div class="active-scaffold">
@@ -91,10 +133,15 @@ class JavascriptRequestEventsTest < ActiveScaffold::TestSupport::Javascript::Tes
   test 'cancelling a form leaves it usable and resubmission reports the original form' do
     Person.create!(first_name: 'Alice', last_name: 'Example')
     visit '/custom_action_people'
-    assert_selector 'a.rename'
     observe_requests
+    execute_script <<~JS
+      jQuery(document).one('ajax:success', 'a.rename', () => {
+        window.panelVisibleOnLegacySuccess = !!document.querySelector('form.rename');
+      });
+    JS
     accept_confirm { find('a.rename', match: :first).click }
     assert_phases %w[before send success complete]
+    assert_javascript 'panelVisibleOnLegacySuccess'
     assert_selector 'form.rename'
     execute_script <<~JS
       events.length = 0;

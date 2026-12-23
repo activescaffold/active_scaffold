@@ -43,8 +43,21 @@ requests have separate objects, even when they originate from the same control.
 Treat the properties other than the additional headers as read-only.
 Listen on `document` when a response may replace a row, close a form or
 refresh the entire list. If the original element has been removed, subsequent
-events start at its original scaffold if still connected, otherwise at
-`document`. Use `detail.element` to identify the original control.
+events start at the first connected fallback in this order — its scaffold
+form, its scaffold, then `document`. Use `detail.element` to identify the
+original control.
+
+## Plugin controls
+
+Use `as_element_attributes(:plugin_link, remote: true)` when building a remote
+link or form. This helper adds `data-as-request="true"` so controls with custom
+CSS classes receive the same lifecycle. For hand-written markup, add that
+attribute alongside `data-remote="true"`. A plain jQuery AJAX call in a plugin
+does not automatically emit scaffold request events.
+
+UJS resolves the URL and serializes parameters before `as:request:before`.
+Keep any preparation that changes the link or form before serialization in
+`ajax:before` while using UJS.
 
 ## Migrating listeners
 

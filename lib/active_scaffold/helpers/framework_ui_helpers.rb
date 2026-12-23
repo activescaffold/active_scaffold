@@ -9,7 +9,10 @@ module ActiveScaffold
       end
 
       def as_element_attributes(key, proc_options: {}, **options)
-        as_tag_and_attributes(key, options, proc_options).last
+        attributes = as_tag_and_attributes(key, options, proc_options).last
+        # Plugins can render remote controls without any of the built-in CSS classes.
+        attributes['data-as-request'] = true if attributes[:remote]
+        attributes
       end
 
       def as_tag_and_attributes(key, options, proc_options = {})
