@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 source 'https://rubygems.org'
 
 gemspec path: '../'
@@ -12,16 +14,17 @@ group :development, :test do
 end
 
 group :test do
-  # Mocking and stubbing library with JMock/SchMock syntax, which allows mocking and stubbing of methods on real (non-mock) classes
+  # Mocking and stubbing for methods on real classes.
   gem 'mocha'
   # Ruby on Rails is a full-stack web framework optimized for programmer happiness and sustainable productivity.
   # It encourages beautiful code by favoring convention over configuration.
   gem 'rails', github: 'rails/rails'
+  gem 'turbo-rails', '~> 2.0'
   # A Relational Algebra library for Ruby
   gem 'arel', github: 'rails/arel'
   # Internationalization (i18n) library for Ruby
   gem 'i18n', github: 'svenfuchs/i18n'
-  # Collects test coverage data from your Ruby test suite and sends it to Code Climate's hosted, automated code review service.
+  # Report test coverage to Code Climate.
   # Based on SimpleCov
   gem 'codeclimate-test-reporter', require: false
   # Create customizable MiniTest output formats
