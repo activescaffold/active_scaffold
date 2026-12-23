@@ -9,7 +9,7 @@ module ActiveScaffold
     CORE_STYLESHEETS = ['active_scaffold/core'].freeze
     CALLBACK_REGISTRY_JAVASCRIPT = 'active_scaffold/callback_registry'
     CORE_JAVASCRIPTS = ['jquery.ba-throttle-debounce', 'jquery.visible.min', 'active_scaffold/jquery.editinplace',
-                        'active_scaffold/active_scaffold'].freeze
+                        'active_scaffold/ujs', 'active_scaffold/active_scaffold'].freeze
 
     class << self
       # Returns array of stylesheet paths based on load mode

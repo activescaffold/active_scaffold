@@ -34,7 +34,7 @@ class AssetsTest < ActiveSupport::TestCase
 
   def test_selects_javascripts_for_each_load_mode
     core = ['active_scaffold/callback_registry', 'jquery.ba-throttle-debounce', 'jquery.visible.min',
-            'active_scaffold/jquery.editinplace', 'active_scaffold/active_scaffold']
+            'active_scaffold/jquery.editinplace', 'active_scaffold/ujs', 'active_scaffold/active_scaffold']
 
     assert_equal core, ActiveScaffold::Assets.active_scaffold_javascripts(:core)
     assert_equal ['plugin.js'], ActiveScaffold::Assets.active_scaffold_javascripts(:plugins)

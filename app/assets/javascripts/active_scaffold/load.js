@@ -19,7 +19,8 @@
       await loadJQueryUI();
     }
 
-    // Load core ActiveScaffold
+    // The core initializes the UJS adapter before plugins register listeners.
+    await loadScript(RAILS_ASSET_URL('/active_scaffold/ujs.js'));
     await loadScript(RAILS_ASSET_URL('/active_scaffold/active_scaffold.js'));
     await loadScript(RAILS_ASSET_URL('/active_scaffold/jquery.editinplace.js'));
 

@@ -10,12 +10,14 @@ class JavascriptLoadTest < ActiveSupport::TestCase
     core = File.read(File.join(ASSETS_PATH, 'active_scaffold.js'))
 
     defer_setup = loader.index('config.deferInitialSetup = true;')
+    load_ujs = loader.index("loadScript(RAILS_ASSET_URL('/active_scaffold/ujs.js'))")
     load_core = loader.index("loadScript(RAILS_ASSET_URL('/active_scaffold/active_scaffold.js'))")
     load_plugins = loader.index('await loadScripts(config.plugins);')
     load_bridges = loader.index('await loadScripts(config.bridges);')
     initialize = loader.index('await initializeActiveScaffold();')
 
-    assert_operator defer_setup, :<, load_core
+    assert_operator defer_setup, :<, load_ujs
+    assert_operator load_ujs, :<, load_core
     assert_operator load_core, :<, load_plugins
     assert_operator load_plugins, :<, load_bridges
     assert_operator load_bridges, :<, initialize
