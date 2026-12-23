@@ -255,7 +255,10 @@ check both the Rails log and the browser console for deprecation warnings.
 
 ActiveScaffold 4.5 continues to support UJS. Applications and plugins can move
 request listeners to the native [`as:request:*` events](docs/unreleased/4.5/request-events.md)
-before the transition to Turbo. Keep existing `as:element_*` rendering hooks.
+before the transition to Turbo. Use `as:request:prepare` for changes before
+serialization and `as:request:before` for headers. Plugins can use
+`ActiveScaffold.request(element, options)` for direct requests.
+Keep existing `as:element_*` rendering hooks.
 Use `event.detail.element` to identify the original control after a response
 replaces it.
 

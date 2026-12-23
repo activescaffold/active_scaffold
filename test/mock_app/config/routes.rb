@@ -14,6 +14,16 @@ Rails.application.routes.draw do
     [status, {'content-type' => 'text/plain'}, [env['HTTP_X_AS_TEST'].to_s]]
   }
 
+  match 'request_echo', via: %i[get post], to: ->(env) {
+    request = Rack::Request.new(env)
+    result = {params: request.params, method: request.request_method, header: env['HTTP_X_AS_TEST']}
+    [200, {'content-type' => 'application/json'}, [result.to_json]]
+  }
+
+  post 'field_update.js', to: ->(env) {
+    [200, {'content-type' => 'text/javascript'}, ["window.echo = #{Rack::Request.new(env).params.to_json}"]]
+  }
+
   get 'people/forbidden', to: 'people#forbidden'
   resources :addresses, concerns: :active_scaffold
   resources :buildings, except: :index do
