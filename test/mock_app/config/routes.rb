@@ -9,6 +9,11 @@ Rails.application.routes.draw do
     end
   end
 
+  match 'request_probe', via: %i[get post], to: ->(env) {
+    status = Rack::Request.new(env).params.key?('error') ? 422 : 200
+    [status, {'content-type' => 'text/plain'}, [env['HTTP_X_AS_TEST'].to_s]]
+  }
+
   get 'people/forbidden', to: 'people#forbidden'
   resources :addresses, concerns: :active_scaffold
   resources :buildings, except: :index do

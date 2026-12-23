@@ -19,6 +19,7 @@ include drafts added since that review.
 
 | Feature | Release draft | Website status or proposed update |
 | --- | --- | --- |
+| Request lifecycle events | [Request events](request-events.md) | JavaScript events and plugin migration guide |
 | API pagination and total headers | [API pagination](api-pagination.md) | Removed until 4.5: `_kb/api-list.md`, `api_pagination` |
 | Insert action columns and layout groups | [ActionColumns#insert](action-columns-insert.md) | Removed until 4.5: `_kb/api-action-columns.md`, `insert` |
 | Choices.js bridge | [Choices bridge](choices-bridge.md) | Removed until 4.5: `_kb/form_ui-types.md` and `_kb/search_ui-types.md` |

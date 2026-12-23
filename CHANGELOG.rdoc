@@ -1,4 +1,6 @@
 = Unreleased
+- Add bubbling +as:request:before+, +send+, +success+, +error+, +abort+ and +complete+ events for scaffold AJAX requests alongside existing UJS events. Listeners can add headers or cancel a request during +as:request:before+.
+- Keep +render :super+ on the correct scaffold view when Rails resolves a Turbo Frame layout.
 - Expose static column constraints from model validations, form options and database metadata. +column.constraints+ uses shared rules. Pass +:create+ or +:update+ to include action-specific rules. Numeric inputs use the same bounds and respect the current record's validation context.
 - Respect +allow_nil+, +allow_blank+, +except_on+ and inclusion lists containing nil when inferring required fields.
 - Declare member and collection actions with +config.custom_actions.add+ to generate controller actions and links for forms, display views, and commands. Applications still define the routes.

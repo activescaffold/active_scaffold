@@ -264,6 +264,30 @@ class JavascriptActionsTest < ActiveScaffold::TestSupport::Javascript::TestCase
     assert_same_document
   end
 
+  test 'a cancelled inline save restores the field and allows another edit' do
+    category = Category.create!(name: 'Alpha')
+    visit_categories
+    execute_script <<~JS
+      window.inlineEvents = [];
+      jQuery(document).on('as:request:before as:request:abort as:request:complete', event => {
+        inlineEvents.push(event.type);
+        if (event.type === 'as:request:before') event.preventDefault();
+      });
+    JS
+
+    find('td.name-column').click
+    within('td.name-column') do
+      find('input[type=text]').set('Cancelled')
+      find('.inplace_save').click
+    end
+
+    assert_selector 'td.name-column', text: 'Alpha'
+    assert_equal %w[as:request:before as:request:abort as:request:complete], evaluate_script('inlineEvents')
+    assert_equal 'Alpha', category.reload.name
+    find('td.name-column').click
+    assert_selector 'td.name-column input[type=text]'
+  end
+
   test 'invalid inline edit displays errors and restores the saved value' do
     category = Category.create!(name: 'Alpha')
     visit_categories

@@ -251,6 +251,14 @@ Upgrading to 4.5
 Start with Ruby 3.3 or later and Rails 8.1 or later. If upgrading from 4.4,
 check both the Rails log and the browser console for deprecation warnings.
 
+### Migrate JavaScript request handlers
+
+ActiveScaffold 4.5 continues to support UJS. Applications and plugins can move
+request listeners to the native [`as:request:*` events](docs/unreleased/4.5/request-events.md)
+before the transition to Turbo. Keep existing `as:element_*` rendering hooks.
+Use `event.detail.element` to identify the original control after a response
+replaces it.
+
 ### Review list filters and links
 
 Top-level URL parameters such as `?city=Madrid` no longer filter database

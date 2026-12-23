@@ -67,6 +67,113 @@
       global.Class = BaseClass;
     })(window);
 
+    // A script response can remove the source before ajax:complete bubbles.
+    // Keep the original element in the same detail object for the whole request.
+    function requestEvents(element, method, url) {
+      const scaffold = element.closest?.('.active-scaffold, .active-scaffold-component');
+      const detail = {
+        element, method: method.toUpperCase(), url: new URL(url, document.baseURI).href,
+        headers: {}, status: null, responseText: null
+      };
+
+      function emit(phase) {
+        const target = element.isConnected ? element : (scaffold?.isConnected ? scaffold : document);
+        return target.dispatchEvent(new CustomEvent('as:request:' + phase, {
+          bubbles: true, cancelable: phase === 'before', detail
+        }));
+      }
+
+      return {
+        headers: detail.headers,
+        before: () => emit('before'),
+        send: () => emit('send'),
+        finish(outcome, status, responseText) {
+          detail.status = status;
+          detail.responseText = responseText;
+          emit(outcome);
+          emit('complete');
+        }
+      };
+    }
+
+    // Field updates use $.ajax and also fire UJS events. Share the pending
+    // send callback so each transport only starts one lifecycle.
+    const pendingSends = new WeakMap();
+
+    function sendRequest(xhr) {
+      const send = pendingSends.get(xhr);
+      pendingSends.delete(xhr);
+      if (send) send();
+    }
+
+    function prepareRequest(element, xhr, settings) {
+      const events = requestEvents(element, settings.type, settings.url);
+      function finish(outcome) {
+        pendingSends.delete(xhr);
+        events.finish(outcome, xhr.status || 0, xhr.responseText ?? null);
+      }
+
+      if (!events.before()) {
+        queueMicrotask(() => finish('abort'));
+        return false;
+      }
+      for (const [name, value] of Object.entries(events.headers)) xhr.setRequestHeader(name, value);
+
+      if (xhr.done) {
+        // jQuery registers the UJS callbacks after beforeSend. Let them finish
+        // rendering and restoring controls before publishing the outcome.
+        pendingSends.set(xhr, events.send);
+        xhr.done(() => queueMicrotask(() => finish('success')));
+        xhr.fail((_, status) => {
+          const aborted = status === 'abort' || status === 'canceled';
+          queueMicrotask(() => finish(aborted ? 'abort' : 'error'));
+        });
+      } else {
+        // rails-ujs uses a native XHR and may still veto it in ajax:send.
+        let started = false, aborted = false;
+        xhr.addEventListener('loadstart', () => {
+          started = true;
+          events.send();
+        });
+        xhr.addEventListener('abort', () => { aborted = true; });
+        xhr.addEventListener('loadend', () => {
+          const success = xhr.status >= 200 && xhr.status < 300;
+          finish(aborted ? 'abort' : success ? 'success' : 'error');
+        });
+        queueMicrotask(() => { if (!started) finish('abort'); });
+      }
+      return true;
+    }
+
+    function scaffoldAjax(element, options) {
+      const beforeSend = options.beforeSend;
+      return $.ajax({
+        ...options,
+        beforeSend(xhr, settings) {
+          if (!prepareRequest(element || document, xhr, settings)) return false;
+          if (beforeSend && beforeSend.call(this, xhr, settings) === false) return false;
+          sendRequest(xhr);
+        }
+      });
+    }
+
+    // Only bridge controls owned by ActiveScaffold. A nested link's event
+    // also bubbles through its form, so match the actual source exactly.
+    const remoteControls = 'form.as_form, a.as_action, a.as_sort, a.as_paginate, a.as_cancel, ' +
+      'a.as-js-button, a.load-embedded, .active-scaffold select.action_group[data-remote="url"]';
+    $(document).on('ajax:beforeSend', remoteControls, function(event, xhr, settings) {
+      if (this !== event.target) return;
+      if (Array.isArray(event.detail)) [xhr, settings] = event.detail;
+      if (!xhr || !settings || pendingSends.has(xhr)) return;
+      if (!prepareRequest(this, xhr, settings)) {
+        event.stopImmediatePropagation();
+        return false;
+      }
+    });
+    $(document).on('ajax:send', function(event, xhr) {
+      if (xhr) sendRequest(xhr);
+    });
+
     /*
      * Simple utility methods
      */
@@ -109,13 +216,18 @@
         var paginate_link = jQuery('.active-scaffold-pagination.auto-paginate a:first', element);
         if (paginate_link.length) {
           var pagination = paginate_link.closest('.auto-paginate');
-          pagination.find('.as_paginate').hide();
-          pagination.find('.loading-indicator').css({visibility: 'visible'});
-          ActiveScaffold.auto_load_page(paginate_link.attr('href'), {auto_pagination: true});
+          ActiveScaffold.auto_load_page(paginate_link.attr('href'), {auto_pagination: true}, pagination);
         }
       },
-      auto_load_page: function(href, params) {
-        jQuery.get(href, params, null, 'script');
+      auto_load_page: function(href, params, pagination) {
+        scaffoldAjax(pagination?.[0], {
+          url: href, data: params, dataType: 'script',
+          beforeSend() {
+            if (!pagination) return;
+            pagination.find('.as_paginate').hide();
+            pagination.find('.loading-indicator').css({visibility: 'visible'});
+          }
+        });
       },
       sort_table: function(table, column, descending) {
         // Group rows: each group starts with a sortable row + its adapter rows
@@ -236,19 +348,27 @@
         jQuery('.active-scaffold-component .load-embedded', element).each(function(index, item) {
           item = jQuery(item);
           var indicator = item.closest('.active-scaffold-component').find('.loading-indicator');
-          indicator.css({visibility: 'visible'});
-          item.closest('.active-scaffold-component').load(item.attr('href'), function(response, status, xhr) {
-            if (status == 'error') {
+          var component = item.closest('.active-scaffold-component');
+          scaffoldAjax(item[0], {
+            url: item.attr('href'),
+            dataType: 'html',
+            beforeSend() { indicator.css({visibility: 'visible'}); },
+            success(html) { component.html(html).trigger('as:element_updated'); },
+            error() {
               indicator.css({visibility: 'hidden'});
               indicator.after(item.data('error-msg'));
-            } else jQuery(this).trigger('as:element_updated');
+            }
           });
         });
       },
       reload_embedded: function(element_or_selector) {
         var item = jQuery(element_or_selector);
-        item.load(item.data('refresh'), function() {
-          jQuery(this).trigger('as:element_updated');
+        if (!item.length) return;
+        scaffoldAjax(item[0], {
+          url: item.data('refresh'),
+          dataType: 'html',
+          success(html) { item.html(html); },
+          complete() { item.trigger('as:element_updated'); }
         });
       },
 
@@ -291,7 +411,7 @@
         }
       },
       reload: function(url) {
-        jQuery.ajax({url: url, dataType: 'script', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+        scaffoldAjax(document, {url: url, dataType: 'script', headers: {'X-Requested-With': 'XMLHttpRequest'}});
       },
       removeSortClasses: function(scaffold) {
         if (typeof(scaffold) == 'string') scaffold = '#' + scaffold;
@@ -467,9 +587,12 @@
       },
 
       create_record_row_from_url: function(action_link, url, options) {
-        jQuery.get(url, function(row) {
-          ActiveScaffold.create_record_row(action_link.scaffold(), row, options);
-          action_link.close();
+        scaffoldAjax(action_link.tag[0], {
+          url,
+          success(row) {
+            ActiveScaffold.create_record_row(action_link.scaffold(), row, options);
+            action_link.close();
+          }
         });
       },
 
@@ -538,7 +661,7 @@
       process_checkbox_inplace_edit: function(checkbox, options) {
         var checked = checkbox.is(':checked'), td = checkbox.closest('td');
         if (checked === true) options['params'] += '&value=1';
-        jQuery.ajax({
+        scaffoldAjax(checkbox[0], {
           url: options.url,
           type: "POST",
           data: options['params'],
@@ -555,6 +678,8 @@
           success: function(request){
             td.closest('tr').find('td.actions .loading-indicator').css('visibility','hidden');
           }
+        }).fail(function(xhr, status) {
+          if (status === 'canceled') checkbox.prop('checked', !checked);
         });
       },
 
@@ -571,6 +696,7 @@
 
       create_inplace_editor: function(span, options) {
         span.removeClass('hover');
+        options.ajax = settings => scaffoldAjax(span[0], settings);
         span.editInPlace(options);
         span.trigger('click.editInPlace');
       },
@@ -645,7 +771,7 @@
       },
 
       record_select_onselect: function(edit_associated_url, active_scaffold_id, id){
-        jQuery.ajax({
+        scaffoldAjax(document.getElementById(active_scaffold_id), {
           url: edit_associated_url.replace('--ID--', id),
           dataType: 'script',
           headers: {'X-Requested-With': 'XMLHttpRequest'},
@@ -784,7 +910,7 @@
           params.source_id = source_id;
         }
 
-        jQuery.ajax({
+        scaffoldAjax(element[0], {
           url: url,
           data: params,
           type: 'post',
@@ -802,7 +928,8 @@
             }
             //ActiveScaffold.disable_form(as_form); // not needed: called from on('ajax:beforeSend', 'form.as_form')
 
-            if (jQuery.rails.fire(element, 'ajax:beforeSend', [xhr, settings])) {
+            var source = jQuery.rails === window.Rails ? element[0] : element;
+            if (jQuery.rails.fire(source, 'ajax:beforeSend', [xhr, settings])) {
               element.trigger('ajax:send', xhr);
             } else {
               jQuery(ActiveScaffold.last_focus).focus();
@@ -1149,8 +1276,11 @@
           ActiveScaffold.update_row(this.target, content);
         } else if (this.refresh_url) {
           var target = this.target;
-          jQuery.get(this.refresh_url, function(e, status, xhr) {
-            ActiveScaffold.update_row(target, xhr.responseText);
+          scaffoldAjax(target[0], {
+            url: this.refresh_url,
+            success(e, status, xhr) {
+              ActiveScaffold.update_row(target, xhr.responseText);
+            }
           });
         }
       },
@@ -1331,16 +1461,14 @@
       });
       jQuery(document).on('ajax:before', 'a.as_action', function(event) {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
-        if (action_link) {
-          if (action_link.is_disabled()) {
-            return false;
-          } else {
-            if (action_link.position == 'popup') ActiveScaffold.open_popup('<div class="loading"></div>', action_link);
-            if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','visible');
-            action_link.disable();
-          }
-        }
-        return true;
+        return !action_link || !action_link.is_disabled();
+      });
+      jQuery(document).on('ajax:send', 'a.as_action', function() {
+        var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
+        if (!action_link) return;
+        if (action_link.position == 'popup') ActiveScaffold.open_popup('<div class="loading"></div>', action_link);
+        if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','visible');
+        action_link.disable();
       });
       jQuery(document).on('ajax:success', 'a.as_action', function(event, response) {
         if (event.detail && !response) {
@@ -1384,13 +1512,14 @@
       });
       jQuery(document).on({
         'ajax:before': function () {
+          var url = jQuery('option:selected', this).data('url');
+          jQuery(this).attr('data-url', url).data('url', url);
+        }, 'ajax:send': function () {
           var $this = jQuery(this), indicator_id = $this.data('loading-indicator-id'),
             $indicator = indicator_id ? jQuery('#' + indicator_id) : jQuery();
           if (!$indicator.length) $indicator = $this.parent().find('.loading-indicator');
           if (!$indicator.length) $indicator = $this.closest('.active-scaffold-header').find('.loading-indicator:first');
           $indicator.css('visibility', 'visible');
-          var url = jQuery('option:selected', this).data('url');
-          $this.attr('data-url', url).data('url', url);
         }, 'ajax:complete': function () {
           var $this = jQuery(this), indicator_id = $this.data('loading-indicator-id'),
             $indicator = indicator_id ? jQuery('#' + indicator_id) : jQuery();
@@ -1450,10 +1579,10 @@
             event.preventDefault();
             return false;
           }
-        } else {
-          as_sort.closest('th').addClass('loading');
-          return true;
         }
+      });
+      jQuery(document).on('ajax:send', 'a.as_sort', function() {
+        jQuery(this).closest('th').addClass('loading');
       });
       jQuery(document).on('ajax:error', 'a.as_sort', function(event, xhr, status, error) {
         if (event.detail && !xhr) {
@@ -1499,7 +1628,7 @@
         var file_line = jQuery(this).closest('.file-input-controls');
         file_line.find('.remove_file').val('false');
       });
-      jQuery(document).on('ajax:before', 'a.as_paginate',function(event) {
+      jQuery(document).on('ajax:send', 'a.as_paginate',function(event) {
         var as_paginate = jQuery(this);
         as_paginate.prevAll('img.loading-indicator').css('visibility','visible');
         return true;
@@ -1689,14 +1818,16 @@
       jQuery(window).on('popstate', function(e) {
         var state = e.originalEvent.state;
         if (!state || !state.active_scaffold) return;
-        jQuery.ajax({
+        scaffoldAjax(document, {
           url: document.location.href,
           data: jQuery.extend({'_popstate': true}, state.active_scaffold),
           dataType: 'script',
           headers: {'X-Requested-With': 'XMLHttpRequest'},
-          cache: true
+          cache: true,
+          beforeSend() {
+            jQuery('.active-scaffold:first th .as_sort:first').closest('th').addClass('loading');
+          }
         });
-        jQuery('.active-scaffold:first th .as_sort:first').closest('th').addClass('loading');
       });
 
       // call setup on document.ready if Turbolinks not enabled

@@ -184,7 +184,11 @@ $.extend(InlineEditor.prototype, {
 		this.removeInsertedDefaultTextIfNeccessary();
 		this.saveOriginalValue();
 		this.markEditorAsActive();
-		this.replaceContentWithEditor();
+		if (this.replaceContentWithEditor() === false) {
+			this.restoreOriginalValue();
+			this.reinit();
+			return;
+		}
 		this.setInitialValue();
 		this.workAroundMissingBlurBug();
 		this.connectClosingEventsToEditor();
@@ -255,6 +259,7 @@ $.extend(InlineEditor.prototype, {
 	replaceContentWithEditor: function() {
 		var buttons_html  = (this.settings.show_buttons) ? this.settings.save_button + ' ' + this.settings.cancel_button : '';
 		var editorElement = this.createEditorElement(); // needs to happen before anything is replaced
+		if (editorElement === false) return false;
 		/* insert the new in place form after the element they click, then empty out the original element */
 		this.dom.html('<form class="inplace_form" style="display: inline; margin: 0; padding: 0;"></form>')
 			.find('form')
@@ -299,10 +304,11 @@ $.extend(InlineEditor.prototype, {
 
 	createRemoteGeneratedEditor: function () {
 		this.dom.html(this.settings.loading_text);
-		return $($.ajax({
+		var request = (this.settings.ajax || $.ajax)({
 			url: this.settings.editor_url,
 			async: false
-		}).responseText);
+		});
+		return request.statusText === 'canceled' ? false : $(request.responseText);
 	},
 	
 	cloneEditor: function() {
@@ -590,7 +596,7 @@ $.extend(InlineEditor.prototype, {
 		this.enableOrDisableAnimationCallbacks(true, false);
 		this.didStartSaving();
 		var that = this;
-		$.ajax({
+		(that.settings.ajax || $.ajax)({
 			url: that.settings.url,
 			type: "POST",
 			data: data,
@@ -622,6 +628,12 @@ $.extend(InlineEditor.prototype, {
 					that.triggerCallback(that.settings.error, request);
 				else
 					that.reportError("Failed to save value: " + request.responseText || 'Unspecified Error');
+			}
+		}).fail(function(request, status) {
+			// jQuery skips the options callbacks when beforeSend cancels a save.
+			if (status === 'canceled') {
+				that.restoreOriginalValue();
+				that.didEndSaving();
 			}
 		});
 	},
