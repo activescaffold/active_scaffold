@@ -57,6 +57,7 @@ group :test do
   # Association compatibility tests use reflection metadata only; no MongoDB server is required.
   gem 'mongoid', '~> 9.1', require: false
   gem 'selenium-webdriver', '< 4.45'
+  gem 'turbo-rails', '~> 2.0'
   # Code coverage for Ruby 1.9+ with a powerful configuration library and
   # automatic merging of coverage across test suites
   gem 'simplecov', '~> 1.3.0', require: false

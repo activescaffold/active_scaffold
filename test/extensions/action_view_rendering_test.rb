@@ -13,6 +13,16 @@ class ActionViewRenderingTest < ActionController::TestCase
     assert_select '#app', 1
   end
 
+  test 'render :super resolves the view override when Turbo supplies the frame layout' do
+    @controller = CategoriesController.new
+    @request.headers['Turbo-Frame'] = 'as_categories-content-frame'
+    get :index
+
+    assert_response :success
+    assert_select '#app', 1
+    assert_select '#as_categories-content', 1
+  end
+
   test 'render partial override with render :super twice' do
     get :new
     assert_select '#first_name_field', 1

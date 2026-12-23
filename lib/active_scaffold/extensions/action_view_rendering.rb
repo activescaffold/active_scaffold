@@ -5,7 +5,10 @@ module ActiveScaffold
     attr_accessor :last_template
 
     def find_template(name, prefixes = [], partial = false, keys = [], options = {}) # rubocop:disable Metrics, Style
-      self.last_template = super
+      template = super
+      # Rails resolves layouts after the template. Keep the rendering template for render :super.
+      self.last_template = template unless template.virtual_path&.start_with?('layouts/')
+      template
     end
   end
 
