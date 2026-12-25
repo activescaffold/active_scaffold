@@ -23,6 +23,20 @@ module Config
       assert_equal %i[html js json xml], @config.default_formats
     end
 
+    def test_scoped_link_registers_the_effective_scope
+      link = ModelStubsController.link_for_association_as_scope(:recent, parameters: {named_scope: :published})
+
+      assert_equal :published, link.parameters[:named_scope]
+      assert_equal Set['published'], @config.nested.allowed_scopes
+    end
+
+    def test_scoped_link_registers_string_scope_names_without_duplicates
+      ModelStubsController.link_for_association_as_scope(:recent)
+      ModelStubsController.link_for_association_as_scope('recent')
+
+      assert_equal Set['recent'], @config.nested.allowed_scopes
+    end
+
     def test_default_formats_inherit_global_configuration_without_sharing_the_array
       formats = %i[html js]
       ActiveScaffold::Config::Core.stubs(:default_formats).returns(formats)

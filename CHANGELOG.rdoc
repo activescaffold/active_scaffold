@@ -1,3 +1,6 @@
+= Unreleased
+- Restrict nested +named_scope+ requests to scopes registered in the parent scaffold's +config.nested.allowed_scopes+ string set, rejecting unregistered methods before invocation. Scoped links register their effective scope automatically. Applications building custom scoped links can register scopes explicitly with +config.nested.allowed_scopes.add('scope_name')+ during configuration.
+
 = 4.4.11
 - Preserve child foreign keys when saving nested records after a new parent with collection autosave disabled, while avoiding duplicate children in +avoid_changes+ form updates.
 

@@ -17,6 +17,24 @@ module Config
     def test_default_options
       assert @config.nested.shallow_delete
       assert_equal 'Add existing Model stub', @config.nested.label
+      assert_empty @config.nested.allowed_scopes
+    end
+
+    def test_allowed_scopes_are_not_shared_between_configurations
+      @config.nested.allowed_scopes.add('recent')
+
+      assert_empty ActiveScaffold::Config::Core.new(:model_stub).nested.allowed_scopes
+    end
+
+    def test_add_scoped_link_registers_scope_in_its_action_group
+      ModelStubsController.stubs(:active_scaffold_config).returns(@config)
+      config = @config
+      ModelStubsController.class_eval do
+        config.configure { nested.add_scoped_link :recent, action_group: 'member.scopes' }
+      end
+
+      assert_equal Set['recent'], @config.nested.allowed_scopes
+      assert_equal :recent, @config.action_links.member.scopes['index'].parameters[:named_scope]
     end
 
     def test_label

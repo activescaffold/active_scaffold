@@ -176,7 +176,13 @@ module ActiveScaffold::DataStructures
   class NestedInfoScope < NestedInfo
     def initialize(model, params)
       super
-      @scope = params[:named_scope].to_sym
+      scope = params[:named_scope]
+      unless (scope.is_a?(String) || scope.is_a?(Symbol)) &&
+             parent_scaffold.active_scaffold_config.nested.allowed_scopes.include?(scope.to_s)
+        raise ActionController::BadRequest, 'Invalid named scope'
+      end
+
+      @scope = scope.to_sym
       @param_name = parent_model.name.foreign_key.to_sym
       @parent_id = params[@param_name]
       @constrained_fields = []

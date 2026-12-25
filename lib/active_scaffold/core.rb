@@ -179,6 +179,7 @@ module ActiveScaffold
         options.reverse_merge! label: scope, position: :after, type: :member, controller: controller_path
         options[:parameters] ||= {}
         options[:parameters].reverse_merge! named_scope: scope
+        active_scaffold_config.nested.allowed_scopes.add(options[:parameters][:named_scope].to_s)
         ActiveScaffold::DataStructures::ActionLink.new('index', options)
       end
 

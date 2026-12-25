@@ -9,6 +9,7 @@ module ActiveScaffold::Config
       @label = :add_existing_model
       @shallow_delete = self.class.shallow_delete
       @ignore_order_from_association = self.class.ignore_order_from_association
+      @allowed_scopes = Set.new
     end
 
     # global level configuration
@@ -23,6 +24,10 @@ module ActiveScaffold::Config
     attr_accessor :shallow_delete
 
     attr_accessor :ignore_order_from_association
+
+    # String method names explicitly allowed for nested scope requests.
+    # Custom links can register scopes here without displaying a scoped link.
+    attr_reader :allowed_scopes
 
     # Add a nested ActionLink
     def add_link(attribute, options = {})
