@@ -1,4 +1,5 @@
 = Unreleased
+- Restrict nested +named_scope+ requests to scopes registered in the parent scaffold's +config.nested.allowed_scopes+ string set, rejecting unregistered methods before invocation. Scoped links register their effective scope automatically. Applications building custom scoped links can register scopes explicitly with +config.nested.allowed_scopes.add('scope_name')+ during configuration.
 - Add +ActiveScaffold.request+ for plugins and bubbling +as:request:*+ events alongside UJS events. Use +as:request:prepare+ to change the URL or add parameters before serialization and +as:request:before+ for headers. Both events support cancellation.
 - Keep +render :super+ on the correct scaffold view when Rails resolves a Turbo Frame layout.
 - Expose static column constraints from model validations, form options and database metadata. +column.constraints+ uses shared rules. Pass +:create+ or +:update+ to include action-specific rules. Numeric inputs use the same bounds and respect the current record's validation context.

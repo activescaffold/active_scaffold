@@ -7,18 +7,18 @@ class NestedInfoTest < ActiveSupport::TestCase
   def test_builds_named_scope_information
     nested = ActiveScaffold::DataStructures::NestedInfo.get(
       Task,
-      parent_scaffold: 'projects', named_scope: 'overdue', project_id: '42'
+      parent_scaffold: 'projects', named_scope: 'tasks', project_id: '42'
     )
 
     assert_instance_of ActiveScaffold::DataStructures::NestedInfoScope, nested
     assert_equal ProjectsController, nested.parent_scaffold
     assert_equal Project, nested.parent_model
-    assert_equal :overdue, nested.name
-    assert_equal :overdue, nested.scope
+    assert_equal :tasks, nested.name
+    assert_equal :tasks, nested.scope
     assert_equal :project_id, nested.param_name
     assert_equal '42', nested.parent_id
     assert_empty nested.constrained_fields
-    assert_equal({parent_scaffold: 'projects', named_scope: :overdue}, nested.to_params)
+    assert_equal({parent_scaffold: 'projects', named_scope: :tasks}, nested.to_params)
   end
 
   def test_builds_association_information_from_active_record_reflections
@@ -43,7 +43,7 @@ class NestedInfoTest < ActiveSupport::TestCase
   def test_base_defaults_and_new_instance_state
     nested = ActiveScaffold::DataStructures::NestedInfo.get(
       Task,
-      parent_scaffold: 'projects', named_scope: 'overdue', project_id: '42'
+      parent_scaffold: 'projects', named_scope: 'tasks', project_id: '42'
     )
 
     assert_predicate nested, :new_instance?
@@ -114,6 +114,46 @@ class NestedInfoTest < ActiveSupport::TestCase
 
     assert_equal 'tasks.priority DESC, tasks.id ASC', nested.default_sorting(chain)
     assert nested.sorted?(chain)
+  end
+
+  def test_registered_named_scope_is_accepted
+    ['tasks', :tasks].each do |scope|
+      nested = ActiveScaffold::DataStructures::NestedInfo.get(
+        Task, parent_scaffold: 'projects', named_scope: scope, project_id: '42'
+      )
+
+      assert_equal :tasks, nested.scope
+      assert_equal Project, nested.parent_model
+      assert_equal '42', nested.parent_id
+    end
+  end
+
+  def test_unregistered_named_scopes_are_rejected
+    %w[destroy delete save touch reload lock! milestones].each do |scope|
+      assert_raises(ActionController::BadRequest) do
+        ActiveScaffold::DataStructures::NestedInfo.get(
+          Task, parent_scaffold: 'projects', named_scope: scope, project_id: '42'
+        )
+      end
+    end
+  end
+
+  def test_malformed_named_scopes_are_rejected
+    [nil, [], {}, 1, true].each do |scope|
+      assert_raises(ActionController::BadRequest) do
+        ActiveScaffold::DataStructures::NestedInfo.get(
+          Task, parent_scaffold: 'projects', named_scope: scope, project_id: '42'
+        )
+      end
+    end
+  end
+
+  def test_named_scopes_are_checked_against_the_selected_parent
+    assert_raises(ActionController::BadRequest) do
+      ActiveScaffold::DataStructures::NestedInfo.get(
+        Task, parent_scaffold: 'people', named_scope: 'tasks', person_id: '42'
+      )
+    end
   end
 
   def test_malformed_parent_scaffold_raises_bad_request

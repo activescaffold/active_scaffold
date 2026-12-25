@@ -4,6 +4,7 @@
 #    but milestones use a different FK column name (:section instead of :category)
 class ProjectsController < ApplicationController
   active_scaffold do |conf|
+    conf.nested.add_scoped_link :tasks, controller: '/tasks'
     %i[create update show].each do |action|
       conf.send(action).columns.add_subgroup('Assignments') do |group|
         group.add :tasks, :milestones
