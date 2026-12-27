@@ -426,12 +426,12 @@ module ActiveScaffold
         when 'RANGE'
           values = datetime_from_to_for_range(column, value)
           # Avoid calling to_time, not needed and broken on rails >= 4, because return local time instead of UTC
-          values.collect!(&conversion) if conversion != :to_time
+          values.collect! { |date| date&.public_send(conversion) } if conversion != :to_time
           values
         when 'PAST', 'FUTURE'
           values = datetime_from_to_for_trend(column, value)
           # Avoid calling to_time, not needed and broken on rails >= 4, because return local time instead of UTC
-          values.collect!(&conversion) if conversion != :to_time
+          values.collect! { |date| date&.public_send(conversion) } if conversion != :to_time
           values
         else
           %w[from to].collect { |field| condition_value_for_datetime(column, value[field], conversion) }
