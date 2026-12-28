@@ -298,7 +298,7 @@ module ActiveScaffold::Actions
       copy_data_from_saved_record(params[:parent_id], cfg, parent) if params[:parent_id]
       apply_constraints_to_record(parent) unless params[:parent_id]
       if @column.send_form_on_update_column
-        parent = update_record_from_params(parent, cfg.send(params[:parent_id] ? :update : :create).columns, params[:record], true)
+        parent = update_record_from_params(parent, main_form_columns, params[:record], true)
       end
 
       if params[:nested] # form in nested scaffold, set nested parent_record to parent
@@ -344,25 +344,45 @@ module ActiveScaffold::Actions
       column
     end
 
+    def main_form_columns
+      cfg = main_form_controller.active_scaffold_config
+      cfg.send(params[:parent_id] ? :update : :create).columns
+    end
+
     def find_from_scope(parent, scope)
       parts = scope[1..-2].split('][')
       record = parent
+      columns = main_form_columns
 
       while parts.present?
-        part = parts.shift
-        return unless record.respond_to?(part)
+        column = column_in_scope(record, columns, parts.shift)
+        raise ::ActionController::BadRequest, 'Invalid form scope' unless column&.association
 
-        association = record.class.reflect_on_association(part)
-        id = association&.collection? ? parts.shift.to_i : nil
-        record = record.send(part)
-        if id
-          record = record.find { |child| child.id == id }
-          record ||= @new_records&.dig(association.klass, id.to_s)
-        end
+        record = record_in_scope(record, column.association, parts)
         return if record.nil?
+
+        columns = subform_columns(column, record.class) if parts.present?
       end
 
+      raise ::ActionController::BadRequest, 'Form scope model mismatch' unless record.is_a?(active_scaffold_config.model)
+
       record
+    end
+
+    def column_in_scope(record, columns, name)
+      crud_type = record.new_record? ? :create : :update
+      columns.each_column(for: record, crud_type: crud_type, flatten: true) do |column|
+        return column if column.name.to_s == name
+      end
+      nil
+    end
+
+    def record_in_scope(record, association, parts)
+      associated = record.public_send(association.name)
+      return associated unless association.collection?
+
+      id = parts.shift.to_i
+      associated.find { |child| child.id == id } || @new_records&.dig(association.klass(record), id.to_s)
     end
 
     def copy_attributes(orig, dst = nil)
