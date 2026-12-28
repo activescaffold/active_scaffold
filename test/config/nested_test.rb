@@ -98,6 +98,7 @@ module Config
 
     def test_add_scoped_link
       config = @config
+      ModelStubsController.stubs(:active_scaffold_config).returns(@config)
       ModelStubsController.class_eval do
         config.configure { nested.add_scoped_link :a_is_defined }
       end
