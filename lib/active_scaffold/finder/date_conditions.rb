@@ -135,7 +135,7 @@ module ActiveScaffold
           conversion = datetime_conversion_for_condition(column)
           case value['opt']
           when 'RANGE'
-            datetime_from_to_for_range(column, value).map(&conversion)
+            datetime_from_to_for_range(column, value).map { |date| date&.public_send(conversion) }
           when 'PAST', 'FUTURE'
             datetime_from_to_for_trend(column, value).map { |date| date&.public_send(conversion) }
           else

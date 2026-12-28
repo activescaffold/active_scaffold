@@ -7,7 +7,7 @@ class DateTimeModel < ActiveRecord::Base
   include ActiveScaffold::ActiveRecordPermissions::ModelUserAccess::Model
 
   def self.columns
-    @columns ||= [ColumnMock.new('id', '', 'int(11)'), ColumnMock.new('run_at', '', 'datetime')]
+    @columns ||= [ColumnMock.new('id', '', 'int(11)'), ColumnMock.new('run_at', '', 'datetime'), ColumnMock.new('run_on', '', 'date')]
   end
 
   def self.columns_hash
@@ -59,6 +59,17 @@ class ParseDatetimeTest < ActiveSupport::TestCase
       units.each do |unit|
         assert_nil self.class.condition_for_column(column, {'opt' => direction, 'number' => '1', 'unit' => unit}, :full, {})
       end
+    end
+  end
+
+  def test_date_column_ignores_unsupported_range_and_trend_unit
+    column = @config.columns[:run_on]
+    [
+      {'opt' => 'RANGE', 'range' => 'last_week'},
+      {'opt' => 'PAST', 'number' => '10', 'unit' => 'fortnights'},
+      {'opt' => 'FUTURE', 'number' => '10', 'unit' => 'fortnights'}
+    ].each do |value|
+      assert_nil self.class.condition_for_column(column, value, :full, {})
     end
   end
 
