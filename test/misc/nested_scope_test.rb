@@ -29,7 +29,7 @@ class NestedScopeTest < ActionDispatch::IntegrationTest
     }
 
     assert_response :success
-    ids = response.parsed_body.map { |record| record['id'] }
+    ids = response.parsed_body.pluck('id')
     assert_includes ids, task.id
     assert_not_includes ids, other_task.id
   end
