@@ -1,4 +1,5 @@
 = Unreleased
+- Restrict +render_field+ scope traversal to authorized associations in the parent form's action columns and nested subform columns, and reject records belonging to another scaffold model.
 - Resolve embedded scaffold controller paths like Rails so namespaced paths without a leading slash generate valid signatures.
 - Restrict nested +named_scope+ requests to scopes registered in the parent scaffold's +config.nested.allowed_scopes+ string set, rejecting unregistered methods before invocation. Scoped links register their effective scope automatically. Applications building custom scoped links can register scopes explicitly with +config.nested.allowed_scopes.add('scope_name')+ during configuration.
 - Ignore unsupported ranges and trend units in field search on date columns instead of raising an error.

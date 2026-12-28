@@ -177,21 +177,23 @@ class RenderFieldTest < ActionController::TestCase
   end
 
   test 'finds an existing record in a collection scope' do
+    controller = building_scope_controller
     person = Person.new
     building = person.buildings.build(name: 'Tower')
     building.id = 42
 
-    result = @controller.send(:find_from_scope, person, '[buildings][42]')
+    result = controller.send(:find_from_scope, person, '[buildings][42]')
 
     assert_same building, result
   end
 
   test 'finds a generated record missing from the association target' do
+    controller = building_scope_controller
     person = Person.new
     building = Building.new(name: 'Generated')
-    @controller.instance_variable_set(:@new_records, {Building => {'7' => building}})
+    controller.instance_variable_set(:@new_records, {Building => {'7' => building}})
 
-    result = @controller.send(:find_from_scope, person, '[buildings][7]')
+    result = controller.send(:find_from_scope, person, '[buildings][7]')
 
     assert_same building, result
   end
@@ -208,6 +210,14 @@ class RenderFieldTest < ActionController::TestCase
   end
 
   private
+
+  def building_scope_controller
+    BuildingsController.new.tap do |controller|
+      controller.stubs(:active_scaffold_config).returns(BuildingsController.active_scaffold_config)
+      controller.stubs(:main_form_controller).returns(PeopleController)
+      controller.stubs(:params).returns(ActionController::Parameters.new)
+    end
+  end
 
   def assign_params(params)
     @controller.params = ActionController::Parameters.new(params)
