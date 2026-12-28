@@ -3,6 +3,7 @@ Rails.application.routes.draw do
   concern :active_scaffold_association, ActiveScaffold::Routing::Association.new
 
   namespace :nested_routes do
+    resources :cars, only: :index
     resources :people, concerns: :active_scaffold do
       as_nested_resources :buildings, concerns: :active_scaffold
       as_nested_resources :car, controller: :cars, concerns: :active_scaffold
