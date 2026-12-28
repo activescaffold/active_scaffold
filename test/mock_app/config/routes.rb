@@ -2,6 +2,11 @@ Rails.application.routes.draw do
   concern :active_scaffold, ActiveScaffold::Routing::Basic.new(association: true)
   concern :active_scaffold_association, ActiveScaffold::Routing::Association.new
 
+  namespace :embedded do
+    resources :people, only: :index
+    resources :cars, only: :index
+  end
+
   resources :addresses, concerns: :active_scaffold
   resources :buildings, except: :index do
     concerns :active_scaffold, except: %i[mark add_existing new_existing destroy_existing]
