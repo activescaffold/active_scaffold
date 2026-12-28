@@ -93,19 +93,16 @@ class ColumnTest < ActiveSupport::TestCase
     assert_equal :calendar, @column.list_ui
     assert_equal :calendar, @column.search_ui
 
-    @association_col.form_ui = :record_select
-    assert_equal :record_select, @association_col.form_ui
-    assert_equal :record_select, @association_col.search_ui
-
-    @column.search_ui = :record_select
+    @column.search_ui = :text
     @column.list_ui = :checkbox
     assert_equal :calendar, @column.form_ui
     assert_equal :checkbox, @column.list_ui
-    assert_equal :record_select, @column.search_ui
+    assert_equal :text, @column.search_ui
   end
 
   def test_searchable
     @column.search_sql = nil
+    @column.logical_search = nil
     assert_not @column.searchable?
     @column.search_sql = true
     assert @column.searchable?
@@ -168,6 +165,22 @@ class ColumnTest < ActiveSupport::TestCase
     @column.set_link 'hello_world'
     assert_equal 'hello_world', @column.link.action
     assert_equal @column.label, @column.link.label
+  end
+
+  def test_action_link_from_proc_on_frozen_column
+    calls = 0
+    link = ActiveScaffold::DataStructures::ActionLink.new('hello_world')
+    @column.set_link(proc do |column|
+      calls += 1
+      assert_same @column, column
+      link
+    end)
+    @column.deep_freeze!
+
+    assert_same link, @column.link
+    assert_same link, @column.link
+    assert_equal 1, calls
+    assert_predicate link, :frozen?
   end
 
   def test_includes

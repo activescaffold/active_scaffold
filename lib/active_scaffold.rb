@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 module ActiveScaffold
-  POSITIONAL_ARGUMENT_NOT_GIVEN = Object.new.freeze
-
   autoload :ActiveRecordPermissions, 'active_scaffold/active_record_permissions'
   autoload :Assets, 'active_scaffold/assets'
   autoload :AttributeParams, 'active_scaffold/attribute_params'
@@ -15,7 +13,6 @@ module ActiveScaffold
   autoload :MarkedModel, 'active_scaffold/marked_model'
   autoload :OrmChecks, 'active_scaffold/orm_checks'
   autoload :ParameterSigning, 'active_scaffold/parameter_signing'
-  autoload :ParameterFilterWarning, 'active_scaffold/parameter_filter_warning'
   autoload :Registry, 'active_scaffold/registry'
   autoload :RespondsToParent, 'active_scaffold/responds_to_parent'
   autoload :Routing, 'active_scaffold/extensions/routing_mapper'
@@ -83,8 +80,7 @@ module ActiveScaffold
   # Some keys don't have a :tag key, because only attributes are used, the tag is hardcoded, usually elements that are
   # rendered as a form or table, or a table's element (thead, tbody, tr, td, th, tfoot, etc.). For those elements,
   # the :tag key will be ignored if it's set, so the tag can't be changed.
-  mattr_reader :ui_elements
-  @@ui_elements ||= {
+  mattr_reader :ui_elements, default: {
     list: {tag: :div},
     list_header: {tag: :div},
     list_title: {tag: :h2},
@@ -239,19 +235,13 @@ module ActiveScaffold
     Jquery::Rails.const_defined?(:JQUERY_UI_VERSION) || Jquery.const_defined?(:Ui) if Object.const_defined?(:Jquery)
   end
 
-  mattr_writer :js_config, instance_writer: false
-  def self.js_config
-    @@js_config ||= {scroll_on_close: :checkInViewport}
-  end
+  mattr_accessor :js_config, instance_accessor: false, default: {scroll_on_close: :checkInViewport}
 
   # exclude bridges you do not need, add to an initializer
   # name of bridge subdir should be used to exclude it
   # eg
   #   ActiveScaffold.exclude_bridges = [:cancan, :ancestry]
-  mattr_writer :exclude_bridges, instance_writer: false
-  def self.exclude_bridges
-    @@exclude_bridges ||= []
-  end
+  mattr_accessor :exclude_bridges, instance_accessor: false, default: []
 
   mattr_accessor :nested_subforms, instance_writer: false
 
@@ -265,32 +255,6 @@ module ActiveScaffold
 
   def self.deprecator
     @deprecator ||= ActiveSupport::Deprecation.new('4.5', 'ActiveScaffold')
-  end
-
-  def self.deprecated_positional_argument(positional, keyword, method_name:, argument_name:, default:)
-    if positional.equal?(POSITIONAL_ARGUMENT_NOT_GIVEN)
-      keyword.equal?(POSITIONAL_ARGUMENT_NOT_GIVEN) ? default : keyword
-    elsif keyword.equal?(POSITIONAL_ARGUMENT_NOT_GIVEN)
-      deprecator.warn(
-        "Passing `#{argument_name}` positionally to `#{method_name}` is deprecated; " \
-        "use `#{argument_name}:` instead. Positional support will be removed in ActiveScaffold 4.5. " \
-        'Overrides must accept both forms during 4.4 and pass the argument to `super` as a keyword. ' \
-        'See https://github.com/activescaffold/active_scaffold/blob/4-4-stable/CHANGELOG.rdoc'
-      )
-      positional
-    else
-      raise ArgumentError, "#{argument_name} was given both positionally and as a keyword"
-    end
-  end
-
-  def self.positional_or_keyword_argument(positional, keyword, argument_name:, default:)
-    if positional.equal?(POSITIONAL_ARGUMENT_NOT_GIVEN)
-      keyword.equal?(POSITIONAL_ARGUMENT_NOT_GIVEN) ? default : keyword
-    elsif keyword.equal?(POSITIONAL_ARGUMENT_NOT_GIVEN)
-      positional
-    else
-      raise ArgumentError, "#{argument_name} was given both positionally and as a keyword"
-    end
   end
 
   def self.log_exception(exception, message)

@@ -3,6 +3,7 @@ require File.expand_path('boot', __dir__)
 require 'rails/all'
 require 'rails/test_unit/railtie'
 require 'active_scaffold'
+require 'active_scaffold/test_support/javascript/ujs'
 
 Bundler.require(*Rails.groups)
 

@@ -10,10 +10,13 @@ class LocalizationTest < ActiveSupport::TestCase
     assert_equal 'Create Test', as_(:create_model, model: 'Test')
   end
 
-  def test_plain_translation_remains_html_safe
-    I18n.backend.store_translations :en, active_scaffold: {plain_text: 'Plain'}
+  def test_plain_translation_is_not_html_safe
+    I18n.backend.store_translations :en, active_scaffold: {plain_markup: '<strong>Plain</strong>'}
 
-    assert_predicate as_(:plain_text), :html_safe?
+    translation = as_(:plain_markup)
+
+    assert_equal '<strong>Plain</strong>', translation
+    assert_not_predicate translation, :html_safe?
   end
 
   def test_html_translation_is_html_safe
@@ -49,40 +52,28 @@ class LocalizationTest < ActiveSupport::TestCase
     assert_predicate translation, :html_safe?
   end
 
-  def test_html_in_plain_translation_warns_only_once
-    I18n.backend.store_translations :en, active_scaffold: {legacy_markup: '<strong>Legacy</strong>'}
-    warning = 'HTML in translation active_scaffold.legacy_markup is deprecated. ' \
-              'Move it to active_scaffold.legacy_markup.html. ' \
-              'Ordinary translations will no longer be marked HTML-safe in ActiveScaffold 4.5.'
-    ActiveScaffold.deprecator.expects(:warn).with(warning).once
-
-    2.times { assert_predicate as_(:legacy_markup), :html_safe? }
-  end
-
-  def test_html_warning_is_once_per_key_and_scope_pair
+  def test_html_translation_uses_custom_scope
     I18n.backend.store_translations :en, active_scaffold: {
-      first_scope: {legacy_markup_by_scope: '<strong>First</strong>'},
-      second_scope: {legacy_markup_by_scope: '<strong>Second</strong>'}
+      messages: {greeting: {html: '<strong>Hello</strong>'}}
     }
-    ActiveScaffold.deprecator.expects(:warn).twice
 
-    2.times { as_(:legacy_markup_by_scope, scope: :first_scope) }
-    2.times { as_(:legacy_markup_by_scope, scope: :second_scope) }
+    translation = as_(:greeting, scope: :messages)
+
+    assert_equal '<strong>Hello</strong>', translation
+    assert_predicate translation, :html_safe?
   end
 
-  def test_plain_translation_without_html_does_not_warn
-    I18n.backend.store_translations :en, active_scaffold: {unmarked_plain_text: 'Plain'}
-    ActiveScaffold.deprecator.expects(:warn).never
+  def test_default_translation_is_not_html_safe
+    translation = as_(:missing_plain_translation)
 
-    as_(:unmarked_plain_text)
+    assert_equal 'Missing Plain Translation', translation
+    assert_not_predicate translation, :html_safe?
   end
 
-  def test_html_detection_is_checked_only_once_per_key_and_scope_pair
-    translation = mock
-    translation.expects(:match?).once.returns(false)
+  def test_custom_default_is_not_html_safe
+    translation = as_(:missing_custom_default, default: '<strong>Default</strong>')
 
-    2.times do
-      ActiveScaffold::TranslationHtmlSafety.check_once(:checked_once, [:active_scaffold], translation)
-    end
+    assert_equal '<strong>Default</strong>', translation
+    assert_not_predicate translation, :html_safe?
   end
 end

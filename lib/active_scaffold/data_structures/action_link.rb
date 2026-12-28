@@ -6,37 +6,13 @@ module ActiveScaffold::DataStructures
 
     # provides a quick way to set any property of the object from a hash
     def initialize(action, options = {})
-      # set defaults
-      @action = action
-      @label = action
-      @confirm = false
-      @type = :collection
-      @method = :get
-      @crud_type =
-        case action&.to_sym
-        when :destroy then :delete
-        when :create, :new then :create
-        when :update, :edit then :update
-        else :read
-        end
-      @column = nil
-      @image = nil
-      @controller = nil
-      @parameters = nil
-      @dynamic_parameters = nil
-      @html_options = nil
-      @weight = 0
-      self.inline = true
-
-      # apply quick properties
-      options.each_pair do |k, v|
-        setter = "#{k}="
-        send(setter, v) if respond_to? setter
-      end
-      self.toggle = self.action&.to_sym == :index && !position && (parameters.present? || dynamic_parameters) unless options.include? :toggle
+      initialize_defaults(action)
+      apply_options(options)
+      set_default_toggle unless options.include? :toggle
     end
 
     def initialize_copy(action_link)
+      remove_instance_variable(:@name_to_cache) if instance_variable_defined?(:@name_to_cache)
       self.parameters = parameters.clone if action_link.instance_variable_get(:@parameters)
       self.html_options = html_options.clone if action_link.instance_variable_get(:@html_options)
     end
@@ -44,6 +20,8 @@ module ActiveScaffold::DataStructures
     def deep_dup
       link = dup
       instance_variables.each do |var|
+        next if var == :@name_to_cache
+
         link.instance_variable_set(var, link.instance_variable_get(var).deep_dup)
       end
       link
@@ -139,7 +117,8 @@ module ActiveScaffold::DataStructures
 
     # what method to call on the controller to see if this action_link should be visible
     # if method return false, link will be disabled
-    # note that this is only the UI part of the security. to prevent URL hax0rz, you also need security on requests (e.g. don't execute update method unless authorized).
+    # note that this is only the UI part of the security. to prevent URL hax0rz, you also need security on requests
+    # (e.g. don't execute update method unless authorized).
     attr_writer :security_method
 
     def security_method
@@ -273,6 +252,42 @@ module ActiveScaffold::DataStructures
       # force generating cache_key, except for column's link without action, or polymorphic associations
       name_to_cache if action && !column&.association&.polymorphic?
       super
+    end
+
+    private
+
+    def initialize_defaults(action)
+      @action = action
+      @label = action
+      @confirm = false
+      @type = :collection
+      @method = :get
+      @crud_type =
+        case action&.to_sym
+        when :destroy then :delete
+        when :create, :new then :create
+        when :update, :edit then :update
+        else :read
+        end
+      @column = nil
+      @image = nil
+      @controller = nil
+      @parameters = nil
+      @dynamic_parameters = nil
+      @html_options = nil
+      @weight = 0
+      self.inline = true
+    end
+
+    def apply_options(options)
+      options.each_pair do |k, v|
+        setter = "#{k}="
+        send(setter, v) if respond_to? setter
+      end
+    end
+
+    def set_default_toggle
+      self.toggle = action&.to_sym == :index && !position && (parameters.present? || dynamic_parameters)
     end
   end
 end

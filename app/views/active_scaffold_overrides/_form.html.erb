@@ -4,23 +4,29 @@
   ol_attrs[:style] = 'display: none;' if columns.collapsed
 %>
 <% if columns.layout == :multiple -%>
-  <%= as_element :form_fields_columns, **ol_attrs do %>
-    <% columns.each do |group| %>
-      <%= render 'form', local_assigns.merge(columns: group, subsection_id: nil) %>
-    <% end %>
-  <% end %>
+  <% groups = columns.map { |group| render 'form', local_assigns.merge(columns: group, subsection_id: nil) } %>
+  <%= as_element :form_fields_columns, safe_join(groups), **ol_attrs %>
 <% else %>
 <%
   scope ||= nil
   tabbed_by ||= nil
   tab_id ||= nil
-  show_unauthorized_columns = active_scaffold_config.send(form_action).show_unauthorized_columns if active_scaffold_config.actions.include? form_action
+  if active_scaffold_config.actions.include? form_action
+    show_unauthorized_columns = active_scaffold_config.send(form_action).show_unauthorized_columns
+  end
 %>
 <%= as_element :fields_container, class: 'form', **ol_attrs do %>
   <% columns.each_column(for: @record, crud_type: (:read if show_unauthorized_columns)) do |column| %>
     <% column_css_class = column.css_class unless column.css_class.is_a?(Proc) %>
     <% renders_as = column_renders_as(column) %>
-    <% authorized = show_unauthorized_columns || renders_as == :subsection ? @record.authorized_for?(crud_type: form_action, column: column.name) : true %>
+    <%
+      authorized =
+        if show_unauthorized_columns || renders_as == :subsection
+          @record.authorized_for?(crud_type: form_action, column: column.name)
+        else
+          true
+        end
+    %>
     <% if renders_as == :subsection -%>
       <% next unless authorized %>
       <%= as_element :form_subsection, class: column_css_class do %>

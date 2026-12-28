@@ -4,16 +4,11 @@ module ActiveScaffold
   module Helpers
     module AssociationHelpers
       # Cache the options for select
-      def cache_association_options(association, conditions, klass,
-                                    positional_cache = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                    cache: POSITIONAL_ARGUMENT_NOT_GIVEN)
-        cache = ActiveScaffold.deprecated_positional_argument(
-          positional_cache, cache,
-          method_name: __method__, argument_name: :cache, default: true
-        )
+      def cache_association_options(association, conditions, klass, cache: true)
         if active_scaffold_config.cache_association_options && cache
           @_associations_cache ||= Hash.new { |h, k| h[k] = {} }
-          key = [association.name, association.inverse_klass.name, klass.respond_to?(:cache_key) ? klass.cache_key : klass.name].join('/')
+          key = [association.name, association.inverse_klass.name,
+                 klass.respond_to?(:cache_key) ? klass.cache_key : klass.name].join('/')
           @_associations_cache[key][conditions] ||= yield
         else
           yield
@@ -27,35 +22,44 @@ module ActiveScaffold
 
       # Provides a way to honor the :conditions on an association while searching the association's klass
       def association_options_find(association, conditions = nil, klass = nil, record = nil)
-        if klass.nil? && association.polymorphic?
-          class_name = record.send(association.foreign_type) if association.belongs_to?
-          return [] if class_name.blank?
+        cache = !block_given? && klass.nil?
+        klass ||= _as_association_options_class(association, record)
+        return [] unless klass
 
-          klass = class_name.constantize
-          cache = !block_given?
-        else
-          cache = !block_given? && klass.nil?
-          klass ||= association.klass
-        end
-
-        conditions ||= send(association_helper_method(association, :options_for_association_conditions), association, record)
+        conditions ||= send(association_helper_method(association, :options_for_association_conditions), association,
+                            record)
         klass = send(association_helper_method(association, :association_klass_scoped), association, klass, record)
-        cache_association_options(association, conditions, klass, cache) do
-          relation = klass.where(conditions)
-          column = column_for_association(association, record)
-          if column&.includes
-            include_assoc = includes_for_association(column, klass)
-            relation = relation.includes(include_assoc) if include_assoc
-          end
-          if column&.sort&.dig(:sql)
-            # with threasafe enabled, column.sort[:sql] returns proxied strings and
-            # regexp capture won't work, which rails uses internally, so to_s is needed
-            relation = relation.order(Array(column.sort[:sql]).map { |sql| Arel.sql(sql.to_s) })
-          end
+        cache_association_options(association, conditions, klass, cache: cache) do
+          relation = _as_association_options_relation(association, conditions, klass, record)
           relation = yield(relation) if block_given?
           relation.to_a
         end
       end
+
+      def _as_association_options_class(association, record)
+        if association.polymorphic?
+          class_name = record.send(association.foreign_type) if association.belongs_to?
+          class_name.presence&.constantize
+        else
+          association.klass
+        end
+      end
+
+      def _as_association_options_relation(association, conditions, klass, record)
+        relation = klass.where(conditions)
+        column = column_for_association(association, record)
+        if column&.includes
+          include_assoc = includes_for_association(column, klass)
+          relation = relation.includes(include_assoc) if include_assoc
+        end
+        if column&.sort&.dig(:sql)
+          # with threasafe enabled, column.sort[:sql] returns proxied strings and
+          # regexp capture won't work, which rails uses internally, so to_s is needed
+          relation = relation.order(Array(column.sort[:sql]).map { |sql| Arel.sql(sql.to_s) })
+        end
+        relation
+      end
+      private :_as_association_options_class, :_as_association_options_relation
 
       def includes_for_association(column, klass)
         includes = column.includes.find { |assoc| assoc.is_a?(Hash) && assoc.include?(column.association.name) }
@@ -89,7 +93,8 @@ module ActiveScaffold
           if nested.association.through_reflection.collection?
             nested_parent_record.send(nested.association.through_reflection.name)
           else
-            klass.where(association.association_primary_key => nested_parent_record.send(nested.association.through_reflection.name)&.id)
+            through_record = nested_parent_record.send(nested.association.through_reflection.name)
+            klass.where(association.association_primary_key => through_record&.id)
           end
         else
           klass
@@ -112,7 +117,8 @@ module ActiveScaffold
       end
 
       def options_for_association_count(association, record)
-        conditions = send(association_helper_method(association, :options_for_association_conditions), association, record)
+        conditions = send(association_helper_method(association, :options_for_association_conditions), association,
+                          record)
         association_options_count(association, conditions)
       end
 

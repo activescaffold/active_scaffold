@@ -40,12 +40,14 @@ module ActiveScaffold
       constrained_fields |= active_scaffold_constraints.flat_map { |k, v| columns_from_constraint(k, v) }.compact
       exclude_actions = []
       %i[list update].each do |action_name|
-        if active_scaffold_config.actions.include?(action_name) && !active_scaffold_config.send(action_name).hide_nested_column
+        if active_scaffold_config.actions.include?(action_name) &&
+           !active_scaffold_config.send(action_name).hide_nested_column
           exclude_actions << action_name
         end
       end
 
-      # we actually want to do this whether constrained_fields exist or not, so that we can reset the array when they don't
+      # we actually want to do this whether constrained_fields exist or not, so that we can reset the array when they
+      # don't
       active_scaffold_config.actions.each do |action_name|
         next if exclude_actions.include?(action_name)
 
@@ -53,6 +55,13 @@ module ActiveScaffold
         next unless action.respond_to? :columns
 
         action.columns.constraint_columns = constrained_fields
+      end
+      register_custom_action_constraints(constrained_fields)
+    end
+
+    def register_custom_action_constraints(constrained_fields)
+      active_scaffold_config.custom_actions.filter_map(&:columns).each do |columns|
+        columns.constraint_columns = constrained_fields
       end
     end
 
@@ -66,41 +75,53 @@ module ActiveScaffold
     def conditions_from_constraints
       hash_conditions = {}
       conditions = [hash_conditions]
-      active_scaffold_constraints.each do |k, v|
-        column = active_scaffold_config.columns[k]
+      active_scaffold_constraints.each do |key, value|
+        column = active_scaffold_config.columns[key]
         if column
-          # Assume this is a multi-level association constraint.
-          # example:
-          #   data model: Park -> Den -> Bear
-          #   constraint: den: {park: 5}
-          if params_hash? v
-            far_association = column.association.klass.reflect_on_association(v.keys.first)
-            field = far_association.klass.primary_key
-            table = far_association.table_name
-
-            active_scaffold_references.push({k => far_association.name}) # e.g. {den: :park}
-            hash_conditions.deep_merge!(table => {field => v.values.first})
-
-          # association column constraint
-          elsif column.association
-            join_from_association_constraint(column)
-            hash_conditions.deep_merge!(condition_from_association_constraint(column.association, v))
-
-          # regular column constraints
-          elsif column.searchable? && params[column.name] != v
-            active_scaffold_references.concat column.references if column.includes.present?
-            condition = column.search_sql.collect { |search_sql| "#{search_sql} = ?" }.join(' OR ')
-            condition = ([condition] * v.size).join(' OR ') if Array(v).many?
-            conditions << [condition, *(Array(v) * column.search_sql.size)]
-          end
-        # unknown-to-activescaffold-but-real-database-column constraint
-        elsif active_scaffold_config._columns_hash[k.to_s] && params[column.name] != v
-          hash_conditions.deep_merge!(k => v)
+          condition_from_column_constraint(column, value, conditions, hash_conditions)
+        elsif active_scaffold_config._columns_hash[key.to_s] && params[column.name] != value
+          # unknown-to-activescaffold-but-real-database-column constraint
+          hash_conditions.deep_merge!(key => value)
         else
-          raise ActiveScaffold::MalformedConstraint, constraint_error(active_scaffold_config.model, k), caller
+          raise ActiveScaffold::MalformedConstraint, constraint_error(active_scaffold_config.model, key), caller
         end
       end
       conditions.compact_blank
+    end
+
+    def condition_from_column_constraint(column, value, conditions, hash_conditions)
+      # Assume this is a multi-level association constraint.
+      # example:
+      #   data model: Park -> Den -> Bear
+      #   constraint: den: {park: 5}
+      if params_hash? value
+        add_nested_association_constraint(column, value, hash_conditions)
+
+        # association column constraint
+      elsif column.association
+        join_from_association_constraint(column)
+        hash_conditions.deep_merge!(condition_from_association_constraint(column.association, value))
+
+        # regular column constraints
+      elsif column.searchable? && params[column.name] != value
+        add_column_constraint(column, value, conditions)
+      end
+    end
+
+    def add_nested_association_constraint(column, value, hash_conditions)
+      far_association = column.association.klass.reflect_on_association(value.keys.first)
+      field = far_association.klass.primary_key
+      table = far_association.table_name
+
+      active_scaffold_references.push({column.name => far_association.name}) # e.g. {den: :park}
+      hash_conditions.deep_merge!(table => {field => value.values.first})
+    end
+
+    def add_column_constraint(column, value, conditions)
+      active_scaffold_references.concat column.references if column.includes.present?
+      condition = column.search_sql.collect { |search_sql| "#{search_sql} = ?" }.join(' OR ')
+      condition = ([condition] * value.size).join(' OR ') if Array(value).many?
+      conditions << [condition, *(Array(value) * column.search_sql.size)]
     end
 
     def join_from_association_constraint(column)
@@ -148,11 +169,13 @@ module ActiveScaffold
     end
 
     def polymorphic_constraint_error(association)
-      "Malformed constraint. You have added a constraint for #{association.name} polymorphic association but value is not an array of class name and id."
+      "Malformed constraint. You have added a constraint for #{association.name} polymorphic association " \
+        'but value is not an array of class name and id.'
     end
 
     def constraint_error(klass, column_name)
-      "Malformed constraint `#{klass}##{column_name}'. If it's a legitimate column, and you are using a nested scaffold, please specify or double-check the reverse association name."
+      "Malformed constraint `#{klass}##{column_name}'. If it's a legitimate column, and you are using a " \
+        'nested scaffold, please specify or double-check the reverse association name.'
     end
 
     def apply_constraint_on_association(record, association, value, allow_autosave: false)
@@ -162,20 +185,26 @@ module ActiveScaffold
         record.send(association.name).send(:<<, association.klass.find(value)) unless association.nested?
       elsif association.polymorphic?
         apply_constraint_on_polymorphic_association(record, association, value)
-      elsif !association.source_reflection&.through? && # regular singular association, or one-level through association
-            (!value.is_a?(Array) || value.size == 1)
-        constraint_value = value.is_a?(Array) ? value.first : value
-        record.send(:"#{association.name}=", association.klass.find(constraint_value))
+      elsif !association.source_reflection&.through?
+        # regular singular association, or one-level has_one :through without an inferred source reverse
+        apply_constraint_on_singular_association(record, association, value, allow_autosave:)
+      end
+    end
 
-        # setting the belongs_to side of a has_one isn't safe. if the has_one was already
-        # specified, rails won't automatically clear out the previous associated record.
-        #
-        # note that we can't take the extra step to correct this unless we're permitted to
-        # run operations where activerecord auto-saves the object.
-        reverse = association.reverse_association
-        if reverse&.singular? && !reverse.belongs_to? && allow_autosave
-          record.send(association.name).send(:"#{reverse.name}=", record)
-        end
+    def apply_constraint_on_singular_association(record, association, value, allow_autosave: false)
+      return if value.is_a?(Array) && value.size != 1
+
+      constraint_value = value.is_a?(Array) ? value.first : value
+      record.send(:"#{association.name}=", association.klass.find(constraint_value))
+
+      # setting the belongs_to side of a has_one isn't safe. if the has_one was already
+      # specified, rails won't automatically clear out the previous associated record.
+      #
+      # note that we can't take the extra step to correct this unless we're permitted to
+      # run operations where activerecord auto-saves the object.
+      reverse = association.reverse_association
+      if reverse&.singular? && !reverse.belongs_to? && allow_autosave
+        record.send(association.name).send(:"#{reverse.name}=", record)
       end
     end
 
@@ -200,7 +229,12 @@ module ActiveScaffold
     # For some operations ActiveRecord will automatically update the database. That's not always ok.
     # If it *is* ok (e.g. you're in a transaction), then set :allow_autosave to true.
     def apply_constraints_to_record(record, allow_autosave: false, constraints: active_scaffold_constraints)
-      config = record.is_a?(active_scaffold_config.model) ? active_scaffold_config : active_scaffold_config_for(record.class)
+      config =
+        if record.is_a?(active_scaffold_config.model)
+          active_scaffold_config
+        else
+          active_scaffold_config_for(record.class)
+        end
       constraints.each do |k, v|
         column = config.columns[k]
         if column&.association

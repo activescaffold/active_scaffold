@@ -4,8 +4,12 @@ plugins:
   - rubocop-erb
 inherit_from: .rubocop_todo.yml
 
+inherit_mode:
+  merge:
+    - Exclude
+
 AllCops:
-  TargetRubyVersion: 3.2
+  TargetRubyVersion: 3.3
   NewCops: enable
   Exclude:
     - 'gemfiles/Gemfile*.lock'
@@ -13,10 +17,6 @@ AllCops:
     - 'lib/generators/**/templates/**/*'
     - 'vendor/bundle/**/*'
     - 'test/mock_app/**/*'
-
-# we allow long lines yet, because there are many to fix, and it would enforce to create long lines
-Style/IfUnlessModifier:
-  Enabled: false
 
 Layout/MultilineMethodCallIndentation:
   EnforcedStyle: indented_relative_to_receiver
@@ -32,6 +32,10 @@ Layout/HashAlignment:
     - key
     - table
 
+Layout/LineLength:
+  Exclude:
+    - 'test/**/*'
+
 Lint/UnusedMethodArgument:
   Enabled: false
 
@@ -44,25 +48,21 @@ Metrics/BlockLength:
     - 'Rakefile'
     - '**/*.rake'
 
-Layout/LineLength:
+Metrics/AbcSize:
+  Max: 30
+  CountRepeatedAttributes: false
   Exclude:
     - 'test/**/*'
 
 Metrics/CyclomaticComplexity:
+  Max: 10
   Exclude:
     - test/**/*
-    # TODO: cleanup the next files
-    - lib/active_scaffold/helpers/*
-    - lib/active_scaffold/extensions/*
-    - lib/active_scaffold/bridges/**/*
-    - lib/active_scaffold/config/*
-    - lib/active_scaffold/data_structures/*
-    - lib/active_scaffold/actions/core.rb
-    - lib/active_scaffold/finder.rb
-    - lib/active_scaffold/constraints.rb
-    - lib/active_scaffold/active_record_permissions.rb
-    - lib/active_scaffold/core.rb
-    - lib/active_scaffold/tableless.rb
+
+Metrics/MethodLength:
+  Max: 22
+  Exclude:
+    - 'test/**/*'
 
 Metrics/ModuleLength:
   Max: 800
@@ -70,9 +70,13 @@ Metrics/ModuleLength:
 Metrics/ParameterLists:
   CountKeywordArgs: false
 
+Metrics/PerceivedComplexity:
+  Enabled: false
+
 Naming/FileName:
   Exclude:
     - Gemfile
+    - 'gemfiles/Gemfile.*'
     - Rakefile
     - test/mock_app/Rakefile
     - vendor/assets/stylesheets/jquery-ui-theme.css.erb
@@ -106,8 +110,14 @@ Rails/RakeEnvironment:
 Rails/ActionControllerTestCase:
   Enabled: false
 
+Style/ClassAndModuleChildren:
+  Enabled: false
+
 Style/FormatString:
   EnforcedStyle: percent
+
+Style/GuardClause:
+  MinBodyLength: 2
 
 Style/HashEachMethods:
   Enabled: true
@@ -117,6 +127,9 @@ Style/HashTransformKeys:
 
 Style/HashTransformValues:
   Enabled: true
+
+Style/IfUnlessModifier:
+  Enabled: false
 
 Style/SingleLineBlockParams:
   Enabled: false

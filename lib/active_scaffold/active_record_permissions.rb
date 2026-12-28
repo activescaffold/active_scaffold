@@ -16,17 +16,14 @@ module ActiveScaffold
     # ActiveRecordPermissions needs to know what method on your ApplicationController will return the current user,
     # if available. This defaults to the :current_user method. You may configure this in your environment.rb if you
     # have a different setup.
-    mattr_accessor :current_user_method
-    @@current_user_method = :current_user
+    mattr_accessor :current_user_method, default: :current_user
 
     # Whether the default permission is permissive or not
     # If set to true, then everything's allowed until configured otherwise
-    mattr_accessor :default_permission
-    @@default_permission = true
+    mattr_accessor :default_permission, default: true
 
     # if enabled, string returned on authorized methods will be interpreted as not authorized and used as reason
-    mattr_accessor :not_authorized_reason
-    @@not_authorized_reason = false
+    mattr_accessor :not_authorized_reason, default: false
 
     # This is a module aimed at making the current_user available to ActiveRecord models for permissions.
     module ModelUserAccess
@@ -85,34 +82,42 @@ module ActiveScaffold
         # options[:crud_type] should be a CRUD verb (:create, :read, :update, :destroy)
         # options[:column] should be the name of a model attribute
         # options[:action] is the name of a method
-        # options[:reason] if returning reason is expected, it will return array with authorized and reason, or nil if no reason
+        # options[:reason] returns [authorized, reason], where reason may be nil
         def authorized_for?(options = {})
-          raise ArgumentError, "unknown crud type #{options[:crud_type]}" if options[:crud_type] && %i[create read update delete].exclude?(options[:crud_type])
+          if options[:crud_type] && %i[create read update delete].exclude?(options[:crud_type])
+            raise ArgumentError, "unknown crud type #{options[:crud_type]}"
+          end
 
-          not_authorized_reason = ActiveRecordPermissions.not_authorized_reason
           # collect other possibly-related methods that actually exist
           methods = cached_authorized_for_methods(options)
-          return ActiveRecordPermissions.default_permission if methods.empty?
-
-          if methods.one?
-            result = send(methods.first)
-            # if not_authorized_reason enabled interpret String as reason for not authorized
-            authorized, reason = not_authorized_reason && result.is_a?(String) ? [false, result] : result
-            # return array with reason only if requested with options[:reason]
-            return options[:reason] ? [authorized, reason] : authorized
+          if methods.empty?
+            return authorization_response(ActiveRecordPermissions.default_permission, nil, options[:reason])
           end
 
           # if any method returns false, then return false
           methods.each do |method|
-            result = send(method)
-            # if not_authorized_reason enabled interpret String as reason for not authorized
-            authorized, reason = not_authorized_reason && result.is_a?(String) ? [false, result] : [result, nil]
+            authorized, reason = authorization_result(send(method))
             next if authorized
 
-            # return array with reason only if requested with options[:reason]
-            return options[:reason] ? [authorized, reason] : authorized
+            return authorization_response(authorized, reason, options[:reason])
           end
-          true
+
+          authorization_response(true, nil, options[:reason])
+        end
+
+        private
+
+        def authorization_result(result)
+          if ActiveRecordPermissions.not_authorized_reason && result.is_a?(String)
+            [false, result]
+          else
+            [result, nil]
+          end
+        end
+
+        # return array with reason only if requested
+        def authorization_response(authorized, reason, include_reason)
+          include_reason ? [authorized, reason] : authorized
         end
 
         def cached_authorized_for_methods(options)
@@ -145,8 +150,6 @@ module ActiveScaffold
             crud_type_security_method(options[:crud_type])
           ].compact.select { |m| respond_to?(m, true) }
         end
-
-        private
 
         def column_security_method(column)
           "#{column}_authorized?" if column

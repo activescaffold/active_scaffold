@@ -4,7 +4,6 @@ require 'test_helper'
 
 class ApiAssociationExportTest < ActionDispatch::IntegrationTest
   setup do
-    ActiveScaffold::Config::Core.any_instance.stubs(:unsafe_api_associations).returns(false)
     ActiveScaffold::DataStructures::ActionColumns.any_instance.stubs(:visible_columns_names).returns(%i[first_name car contacts])
     Car.any_instance.stubs(:to_label).returns('Car label')
     Contact.any_instance.stubs(:to_label).returns('Contact label')
@@ -171,39 +170,5 @@ class ApiAssociationExportTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal({'id' => @car.id, 'to_label' => @car.to_label}, response.parsed_body.fetch('person')['car'])
-  end
-
-  test 'default legacy output warns once per response and retains all association attributes' do
-    ActiveScaffold::Config::Core.any_instance.stubs(:unsafe_api_associations).returns(nil)
-    ActiveScaffold.deprecator.expects(:warn).with do |message|
-      message.include?('without checking associated record or column read authorization') &&
-        message.include?('removed in ActiveScaffold 4.5') && message.include?('unsafe_api_associations = false')
-    end.once
-
-    get "/people/#{@person.id}.json"
-
-    assert_response :success
-    assert_equal 'Private model', response.parsed_body['car']['model']
-    assert_equal 'Private surname', response.parsed_body['contacts'].first['last_name']
-  end
-
-  test 'explicit legacy output retains association attributes without a warning' do
-    ActiveScaffold::Config::Core.any_instance.stubs(:unsafe_api_associations).returns(true)
-    ActiveScaffold.deprecator.expects(:warn).never
-
-    get "/people/#{@person.id}.json"
-
-    assert_response :success
-    assert_equal 'Private model', response.parsed_body['car']['model']
-  end
-
-  test 'legacy mode does not warn when no associations are exported' do
-    ActiveScaffold::Config::Core.any_instance.stubs(:unsafe_api_associations).returns(nil)
-    ActiveScaffold::DataStructures::ActionColumns.any_instance.stubs(:visible_columns_names).returns([:first_name])
-    ActiveScaffold.deprecator.expects(:warn).never
-
-    get "/people/#{@person.id}.json"
-
-    assert_response :success
   end
 end

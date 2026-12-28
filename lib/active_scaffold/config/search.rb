@@ -15,8 +15,15 @@ module ActiveScaffold::Config
     # global level configuration
     # --------------------------
     # the ActionLink for this action
-    cattr_accessor :link, instance_accessor: false
-    @@link = ActiveScaffold::DataStructures::ActionLink.new('show_search', label: :search, type: :collection, security_method: :search_authorized?, ignore_method: :search_ignore?)
+    cattr_accessor :link,
+                   instance_accessor: false,
+                   default: ActiveScaffold::DataStructures::ActionLink.new(
+                     'show_search',
+                     label: :search,
+                     type: :collection,
+                     security_method: :search_authorized?,
+                     ignore_method: :search_ignore?
+                   )
 
     # A flag for how the search should do full-text searching in the database:
     # * :full: LIKE %?%
@@ -24,8 +31,7 @@ module ActiveScaffold::Config
     # * :end: LIKE %?
     # * false: LIKE ?
     # Default is :full
-    cattr_accessor :text_search, instance_accessor: false
-    @@text_search = :full
+    cattr_accessor :text_search, instance_accessor: false, default: :full
 
     # whether submits the search as you type
     cattr_writer :live, instance_writer: false
@@ -33,8 +39,7 @@ module ActiveScaffold::Config
       @@live
     end
 
-    cattr_accessor :split_terms, instance_accessor: false
-    @@split_terms = ' '
+    cattr_accessor :split_terms, instance_accessor: false, default: ' '
 
     cattr_accessor :reset_form, instance_accessor: false
 
@@ -43,9 +48,12 @@ module ActiveScaffold::Config
 
     # provides access to the list of columns specifically meant for the Search to use
     def columns
-      # we want to delay initializing to the @core.columns set for as long as possible. Too soon and .search_sql will not be available to .searchable?
+      # we want to delay initializing to the @core.columns set for as long as possible. Too soon and .search_sql will
+      # not be available to .searchable?
       unless defined? @columns
-        self.columns = @core.columns.filter_map { |c| c.name if @core.columns._inheritable.include?(c.name) && c.searchable? && c.association.nil? && c.text? }
+        self.columns = @core.columns.filter_map do |c|
+          c.name if @core.columns._inheritable.include?(c.name) && c.searchable? && c.association.nil? && c.text?
+        end
       end
       @columns
     end

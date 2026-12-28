@@ -1,0 +1,166 @@
+sv:
+  active_scaffold:
+    "!=": "!="
+    "<": "<"
+    "<=": "<="
+    "=": "="
+    ">": ">"
+    ">=": ">="
+    _select_: "– välj –"
+    _to_: " till "
+    add: 'Lägg till'
+    add_existing: 'Lägg till befintlig'
+    add_existing_model: 'Lägg till befintlig %{model}'
+    add_model: 'Lägg till %{model}'
+    all_tokens: 'Alla nyckelord'
+    already_added_model: "%{model} har redan lagts till."
+    any_token: 'Valfritt nyckelord'
+    apply: 'Verkställ'
+    are_you_sure_to_delete: 'Vill du verkligen ta bort %{label}?'
+    average: 'Medelvärde'
+    begins_with: 'Börjar med'
+    between: 'Mellan'
+    cancel: 'Avbryt'
+    cant_destroy_record: "Det går inte att ta bort %{record}."
+    changes: 'Ändringar'
+    check_all: 'Markera alla'
+    click_to_edit: 'Klicka för att redigera'
+    click_to_reset: 'Klicka för att återställa'
+    close: 'Stäng'
+    config_list: 'Konfigurera'
+    config_list_model: 'Konfigurera kolumner för %{model}'
+    contains: 'Innehåller'
+    create: 'Skapa'
+    create_another: 'Skapa ytterligare %{model}'
+    create_apply: 'Skapa och fortsätt'
+    create_model: 'Skapa %{model}'
+    create_new: 'Skapa ny'
+    created_model: 'Skapade %{model}'
+    customize: 'Anpassa'
+    date_picker_options:
+      firstDay: '0'
+      isRTL: 'false'
+      showMonthAfterYear: 'false'
+      weekHeader: 'Vecka'
+    datetime_picker_options:
+      closeText: 'Stäng'
+      currentText: 'Nu'
+      timeText: 'Timme'
+      timezoneText: 'Tidszon'
+    days: 'Dagar'
+    delete: 'Ta bort'
+    deleted_model: 'Tog bort %{model}'
+    deleted_records: 'Visa borttagna poster'
+    delimiter: 'Avgränsare'
+    doesnt_begin_with: 'Börjar inte med'
+    doesnt_contain: 'Innehåller inte'
+    doesnt_end_with: 'Slutar inte med'
+    download: 'Hämta'
+    edit: 'Redigera'
+    ends_with: 'Slutar med'
+    error_500: "(kod 500, internt fel)"
+    errors:
+      template:
+        body: 'Det uppstod problem med följande fält:'
+        header:
+          one: Ett fel gjorde att %{model} inte kunde sparas.
+          other: '%{count} fel gjorde att %{model} inte kunde sparas.'
+    export: 'Exportera'
+    'false': 'Falskt'
+    filtered: "(Filtrerat)"
+    found: 'Hittade'
+    future: 'Framtid'
+    group_by: 'Gruppera efter'
+    grouped_by: 'Grupperad efter %{column}'
+    hide: "(Dölj)"
+    hours: 'Timmar'
+    human_conditions:
+      association: "%{column} = %{value}"
+      boolean: "%{column} = %{value}"
+    inplace_edit_handle: "--"
+    internal_error: 'Begäran misslyckades'
+    live_search: 'Direktsökning'
+    loading: 'Läser in…'
+    logical_search: 'Logisk sökning'
+    mark_all_records: 'Markera alla'
+    maximum: 'Maximivärde'
+    minimum: 'Minimivärde'
+    minutes: 'Minuter'
+    months: 'Månader'
+    nested_for_model: "%{nested_model} för %{parent_model}"
+    nested_of_model: "%{nested_model} tillhör %{parent_model}"
+    next: 'Nästa'
+    next_month: 'Nästa månad'
+    next_week: 'Nästa vecka'
+    next_year: 'Nästa år'
+    no_authorization_for_action: 'Behörighet saknas för åtgärden %{action}.'
+    no_color: 'Ingen färg'
+    no_entries: 'Inga poster'
+    no_group: 'Ingen grupp'
+    no_options: 'Inga alternativ'
+    not_null: 'Inte null'
+    'null': 'Null'
+    omit_header: 'Utelämna rubrik'
+    optional_attributes: 'Fler alternativ'
+    options: 'Alternativ'
+    past: 'Dåtid'
+    pdf: 'PDF'
+    prev_month: 'Förra månaden'
+    prev_week: 'Förra veckan'
+    prev_year: 'Förra året'
+    previous: 'Föregående'
+    print: 'Skriv ut'
+    range: 'Intervall'
+    record_not_saved: 'Det gick inte att spara posten på grund av ett okänt fel.'
+    records_marked:
+      one: 1 markerad %{model}
+      other: '%{count} markerade %{model}'
+    refresh: 'Uppdatera'
+    remove: 'Ta bort'
+    remove_file: 'Ta bort eller ersätt fil'
+    remove_files: 'Ta bort eller lägg till filer'
+    replace_existing: 'Ersätt befintlig'
+    replace_with_new: 'Ersätt med ny'
+    reset: 'Återställ'
+    revisions_for_model: 'Versioner för %{model}'
+    saving: 'Sparar…'
+    search: 'Sök'
+    search_terms: 'Söktermer'
+    seconds: 'Sekunder'
+    show: 'Visa'
+    show_block: "(Visa)"
+    show_model: 'Visa %{model}'
+    sum: 'Summa'
+    this_month: 'Den här månaden'
+    this_week: 'Den här veckan'
+    this_year: 'Det här året'
+    today: 'I dag'
+    tomorrow: 'I morgon'
+    'true': 'Sant'
+    uncheck_all: 'Avmarkera alla'
+    update: 'Uppdatera'
+    update_apply: 'Verkställ'
+    update_model: 'Uppdatera %{model}'
+    updated_model: 'Uppdaterade %{model}'
+    version_inconsistency: 'Versionskonflikt – posten har ändrats sedan du började
+      redigera den.'
+    weeks: 'Veckor'
+    years: 'År'
+    yesterday: 'I går'
+  date:
+    formats:
+      month: "%B"
+      quarter: 'Kvartal %{num}'
+      week: 'Vecka %W, %Y'
+      year_month: "%b %Y"
+      year_quarter: 'Kvartal %{quarter} %{year}'
+  time:
+    formats:
+      picker: "%a, %d %b %Y %H:%M:%S"
+  datetime:
+    prompts:
+      hour: 'Timme'
+      minute: 'Minut'
+      second: 'Sekund'
+      millisec: 'Millisekund'
+      microsec: 'Mikrosekund'

@@ -6,8 +6,10 @@ module ActiveScaffold
     # Also a dumping ground for uncategorized helpers.
     module ViewHelpers
       include ActiveScaffold::Helpers::AssetsHelpers
+      include ActiveScaffold::Helpers::JavascriptHelpers
       include ActiveScaffold::Helpers::IdHelpers
       include ActiveScaffold::Helpers::ActionLinkHelpers
+      include ActiveScaffold::Helpers::CustomActionHelpers
       include ActiveScaffold::Helpers::AssociationHelpers
       include ActiveScaffold::Helpers::PaginationHelpers
       include ActiveScaffold::Helpers::ListColumnHelpers
@@ -57,19 +59,8 @@ module ActiveScaffold
 
       # This is the template finder logic, keep it updated with however we find stuff in rails
       # currently this very similar to the logic in ActionBase::Base.render for options file
-      def template_exists?(template_name, positional_partial = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                           partial: POSITIONAL_ARGUMENT_NOT_GIVEN)
-        partial = ActiveScaffold.deprecated_positional_argument(
-          positional_partial, partial,
-          method_name: __method__, argument_name: :partial, default: false
-        )
-        if @_view_paths
-          restore_view_paths = lookup_context.view_paths
-          lookup_context.view_paths = @_view_paths
-        end
-        (@_lookup_context || lookup_context).exists?(template_name, '', partial).tap do
-          lookup_context.view_paths = restore_view_paths if @_view_paths
-        end
+      def template_exists?(template_name, partial: false)
+        (@_lookup_context || lookup_context).exists?(template_name, '', partial)
       end
 
       def form_remote_upload_tag(url_for_options = {}, options = {})
@@ -78,7 +69,8 @@ module ActiveScaffold
         options[:class] = "#{options[:class]} as_remote_upload".strip
         output = []
         output << form_tag(signed_url_options(url_for_options), options)
-        output << content_tag(:iframe, '', id: action_iframe_id(url_for_options), name: action_iframe_id(url_for_options), style: 'display:none')
+        output << content_tag(:iframe, '', id: action_iframe_id(url_for_options),
+                                           name: action_iframe_id(url_for_options), style: 'display:none')
         safe_join output
       end
 
@@ -87,16 +79,23 @@ module ActiveScaffold
         # it's call many times and we can cache same result
         @_loading_indicator_path ||= image_path('active_scaffold/indicator.gif')
         # it's call many times in long lists, image_tag is a bit slower
-        tag.img(src: @_loading_indicator_path, style: 'visibility:hidden;', id: loading_indicator_id(options), alt: 'loading indicator', class: 'loading-indicator')
+        tag.img(src: @_loading_indicator_path, style: 'visibility:hidden;', id: loading_indicator_id(options),
+                alt: 'loading indicator', class: 'loading-indicator')
       end
 
       # Creates a javascript-based link that toggles the visibility of some element on the page.
       # By default, it toggles the visibility of the sibling after the one it's nested in.
-      # You may also flag whether the other element is visible by default or not, and the initial text will adjust accordingly.
+      # You may also flag whether the other element is visible by default or not, and the initial text will adjust
+      # accordingly.
       def link_to_visibility_toggle(id, options = {})
         options[:hide_label] ||= as_(:hide)
         options[:show_label] ||= as_(:show_block)
-        label = options[:default_visible].nil? || options[:default_visible] ? options[:hide_label] : options[:show_label]
+        label =
+          if options[:default_visible].nil? || options[:default_visible]
+            options[:hide_label]
+          else
+            options[:show_label]
+          end
         data = {show: options[:show_label], hide: options[:hide_label], toggable: id}
         link_to label, '#', data: data, style: 'display: none;', class: 'as-js-button visibility-toggle'
       end
@@ -118,14 +117,7 @@ module ActiveScaffold
       end
 
       def column_class(column, column_value, record)
-        classes = ActiveScaffold::Registry.cache :column_classes, column.cache_key do
-          classes = "#{column.name}-column "
-          classes << 'sorted ' if active_scaffold_config.actions.include?(:list) && active_scaffold_config.list.user.sorting.sorts_on?(column)
-          classes << 'numeric ' if column.number?
-          classes << column.css_class << ' ' unless column.css_class.nil? || column.css_class.is_a?(Proc)
-          classes
-        end
-        classes = classes.dup
+        classes = _as_cached_column_class(column).dup
         classes << 'empty ' if column_empty? column_value
         classes << 'in_place_editor_field ' if inplace_edit?(record, column) || column.list_ui == :marked
         if column.css_class.is_a?(Proc)
@@ -134,6 +126,20 @@ module ActiveScaffold
         end
         classes
       end
+
+      def _as_cached_column_class(column)
+        ActiveScaffold::Registry.cache :column_classes, column.cache_key do
+          classes = "#{column.name}-column "
+          if active_scaffold_config.actions.include?(:list) &&
+             active_scaffold_config.list.user.sorting.sorts_on?(column)
+            classes << 'sorted '
+          end
+          classes << 'numeric ' if column.number?
+          classes << column.css_class << ' ' unless column.css_class.nil? || column.css_class.is_a?(Proc)
+          classes
+        end
+      end
+      private :_as_cached_column_class
 
       def column_heading_class(column, sorting)
         classes = "#{column.name}-column_heading "
@@ -144,7 +150,8 @@ module ActiveScaffold
       end
 
       def as_main_div_class
-        classes = "active-scaffold active-scaffold-#{controller_id}  #{id_from_controller params[:controller]}-view #{active_scaffold_config.theme}-theme"
+        classes = "active-scaffold active-scaffold-#{controller_id} " \
+                  "#{id_from_controller params[:controller]}-view #{active_scaffold_config.theme}-theme"
         classes << ' as_touch' if touch_device?
         classes
       end
@@ -154,7 +161,7 @@ module ActiveScaffold
       end
 
       def server_error_msg(content = nil, **attributes, &)
-        as_element :server_error, content, **attributes, &
+        as_element(:server_error, content, **attributes, &)
       end
 
       def column_empty?(column_value)
@@ -171,7 +178,9 @@ module ActiveScaffold
         return column.empty_field_text if column&.empty_field_text
         return @_empty_field_text if defined? @_empty_field_text
 
-        @_empty_field_text = (active_scaffold_config.list.empty_field_text if active_scaffold_config.actions.include?(:list))
+        if active_scaffold_config.actions.include?(:list)
+          @_empty_field_text = active_scaffold_config.list.empty_field_text
+        end
       end
 
       def as_slider(options)
@@ -239,7 +248,20 @@ module ActiveScaffold
       def active_scaffold_error_messages_for(*params)
         options = params.extract_options!.symbolize_keys
         options.reverse_merge!(container_tag: :div, list_type: :ul)
+        objects = _as_error_message_objects(params, options)
+        count = objects.sum { |object| object.errors.count }
+        return '' if count.zero?
 
+        html = _as_error_message_html_options(options)
+        options[:object_name] ||= params.first
+        header_message = _as_error_message_header(options, count)
+        message = options.include?(:message) ? options[:message] : as_('errors.template.body')
+        error_messages = _as_error_message_list(objects, options[:list_type])
+        contents = _as_error_message_contents(options, header_message, message, error_messages)
+        options[:container_tag] ? content_tag(options[:container_tag], contents, html) : contents
+      end
+
+      def _as_error_message_objects(params, options)
         objects = Array.wrap(options.delete(:object) || params).map do |object|
           object = instance_variable_get(:"@#{object}") unless object.respond_to?(:to_model)
           object = convert_to_model(object)
@@ -248,53 +270,47 @@ module ActiveScaffold
 
           object
         end
+        objects.compact
+      end
 
-        objects.compact!
-        count = objects.inject(0) { |sum, object| sum + object.errors.count }
+      def _as_error_message_html_options(options)
+        %i[id class].to_h do |key|
+          if options.include?(key)
+            [key, options[key].presence]
+          else
+            [key, 'errorExplanation']
+          end
+        end.compact
+      end
 
-        if count.zero?
-          ''
+      def _as_error_message_header(options, count)
+        if options.include?(:header_message)
+          options[:header_message]
         else
-          html = {}
-          %i[id class].each do |key|
-            if options.include?(key)
-              value = options[key]
-              html[key] = value if value.present?
-            else
-              html[key] = 'errorExplanation'
-            end
-          end
-          options[:object_name] ||= params.first
-
-          header_message =
-            if options.include?(:header_message)
-              options[:header_message]
-            else
-              as_('errors.template.header', count: count, model: options[:object_name].to_s.tr('_', ' '))
-            end
-
-          message = options.include?(:message) ? options[:message] : as_('errors.template.body')
-
-          error_messages = objects.sum([]) do |object|
-            object.errors.full_messages.map do |msg|
-              options[:list_type] == :br ? msg : content_tag(:li, msg)
-            end
-          end
-          error_messages =
-            if options[:list_type] == :br
-              safe_join error_messages, tag.br
-            else
-              content_tag options[:list_type], safe_join(error_messages)
-            end
-
-          contents = []
-          contents << content_tag(options[:header_tag] || :h2, header_message) if header_message.present?
-          contents << content_tag(:p, message) if message.present?
-          contents << error_messages
-          contents = safe_join(contents)
-          options[:container_tag] ? content_tag(options[:container_tag], contents, html) : contents
+          as_('errors.template.header', count: count, model: options[:object_name].to_s.tr('_', ' '))
         end
       end
+
+      def _as_error_message_list(objects, list_type)
+        error_messages = objects.sum([]) do |object|
+          object.errors.full_messages.map do |message|
+            list_type == :br ? message : content_tag(:li, message)
+          end
+        end
+        return safe_join(error_messages, tag.br) if list_type == :br
+
+        content_tag list_type, safe_join(error_messages)
+      end
+
+      def _as_error_message_contents(options, header_message, message, error_messages)
+        contents = []
+        contents << content_tag(options[:header_tag] || :h2, header_message) if header_message.present?
+        contents << content_tag(:p, message) if message.present?
+        contents << error_messages
+        safe_join(contents)
+      end
+      private :_as_error_message_objects, :_as_error_message_html_options, :_as_error_message_header,
+              :_as_error_message_list, :_as_error_message_contents
 
       def new_option_from_record(record)
         [record.to_label, record.id]

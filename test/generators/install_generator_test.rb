@@ -135,7 +135,7 @@ class InstallGeneratorTest < Minitest::Test
   end
 
   def build_generator
-    ActiveScaffold::Generators::InstallGenerator.new([], {}, destination_root: @destination)
+    ActiveScaffold::Generators::InstallGenerator.new([], {quiet: true}, destination_root: @destination)
   end
 
   def write(path, content)

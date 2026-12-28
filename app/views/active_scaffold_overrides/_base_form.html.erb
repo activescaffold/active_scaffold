@@ -41,10 +41,14 @@ options = as_element_attributes(
   :form,
   id: form_id,
   multipart: multipart,
-  class: "as_form #{form_action} #{'floating-footer' if floating_footer} #{"descriptions-#{field_descriptions}" if field_descriptions != :show}",
+  class: [
+    'as_form', form_action, ('floating-footer' if floating_footer),
+    ("descriptions-#{field_descriptions}" if field_descriptions != :show)
+  ].compact.join(' '),
   method: method,
   data: {loading: defined?(loading) ? loading : true}
 )
+options = options.smart_merge(html_options) if local_assigns[:html_options]
 
 url_options = signed_url_options(url_options)
 if xhr && multipart # file_uploads
@@ -54,13 +58,15 @@ else
   form_tag url_options, options
 end
 -%>
-  <%= hidden_field :record, @record.class.locking_column if add_locking_column && @record.persisted? && @record.locking_enabled? %>
+  <% if add_locking_column && @record.persisted? && @record.locking_enabled? %>
+    <%= hidden_field :record, @record.class.locking_column %>
+  <% end %>
   <%= as_element :form_title, headline -%>
 
   <%= as_element :form_messages_container, id: element_messages_id(action: form_action), class: 'messages-container' do %>
     <% unless xhr %>
       <%= server_error_msg class: 'as-msg', style: 'display:none;' do %>
-        <%= as_(:internal_error).html_safe %>
+        <%= as_(:internal_error) %>
         <%= as_element :message_close, as_(:close), class: 'msg-close', title: as_(:close) %>
       <% end %>
     <% end %>

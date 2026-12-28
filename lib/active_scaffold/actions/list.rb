@@ -20,9 +20,14 @@ module ActiveScaffold::Actions
     protected
 
     def action_links_menu
-      @record = find_if_allowed(params[:id], :read) if params[:id]
-      @action_links = params[:action_links].split('.').reduce(active_scaffold_config.action_links) do |links, submenu|
+      path = params.delete(:action_links).split('.')
+      @action_links = path.reduce(active_scaffold_config.action_links) do |links, submenu|
         links.subgroup(submenu)
+      end
+      if @action_links.default_type == :collection
+        params.delete(:id)
+      elsif params[:id]
+        @record = find_if_allowed(params[:id], :read)
       end
       respond_to_action(:action_links_menu, action_links_menu_formats)
     end
@@ -88,7 +93,9 @@ module ActiveScaffold::Actions
     def set_includes_for_columns(action = :list, sorting = active_scaffold_config.list.user.sorting)
       @cache_associations = true
       columns = columns_for_action(action)
-      joins_cols = columns.select { |col| col.sort_joins.present? && includes_need_join?(col, sorting) && !grouped_search? }
+      joins_cols = columns.select do |col|
+        col.sort_joins.present? && includes_need_join?(col, sorting) && !grouped_search?
+      end
       active_scaffold_references.concat joins_cols.map(&:sort_joins).flatten.uniq
       active_scaffold_preload.concat columns.filter_map { |c| c.includes.presence }.flatten.uniq
       set_includes_for_sorting(columns, sorting) if sorting.sorts_by_sql?
@@ -219,20 +226,31 @@ module ActiveScaffold::Actions
         sorting: active_scaffold_config.list.user.sorting,
         count_includes: active_scaffold_config.list.user.count_includes
       }
-
-      paginate = params[:format].nil? ? accepts?(:html, :js) : %w[html js].include?(params[:format])
-      options[:pagination] = active_scaffold_config.list.pagination if paginate
-      if options[:pagination]
-        options[:per_page] = active_scaffold_config.list.user.per_page
-        options[:page] = active_scaffold_config.list.user.page
-      end
-
-      if active_scaffold_config.list.auto_select_columns
-        auto_select_columns = list_columns + [active_scaffold_config.columns[active_scaffold_config.model.primary_key]]
-        options[:select] = auto_select_columns.filter_map { |c| quoted_select_columns(c.select_columns) }.flatten
-      end
-
+      add_pagination_options(options)
+      add_auto_select_options(options)
       options
+    end
+
+    def add_pagination_options(options)
+      options[:pagination] = active_scaffold_config.list.pagination if paginate_list?
+      return unless options[:pagination]
+
+      options[:per_page] = active_scaffold_config.list.user.per_page
+      options[:page] = active_scaffold_config.list.user.page
+    end
+
+    def paginate_list?
+      active_scaffold_config.list.api_pagination ||
+        (params[:format].nil? ? accepts?(:html, :js) : %w[html js].include?(params[:format]))
+    end
+
+    def add_auto_select_options(options)
+      return unless active_scaffold_config.list.auto_select_columns
+
+      auto_select_columns = list_columns + [active_scaffold_config.columns[active_scaffold_config.model.primary_key]]
+      options[:select] = auto_select_columns.filter_map do |column|
+        quoted_select_columns(column.select_columns)
+      end.flatten
     end
 
     def quoted_select_columns(columns)
@@ -255,8 +273,9 @@ module ActiveScaffold::Actions
       page_items.each(&)
     end
 
-    def each_record_in_scope(&)
-      scoped_query.each(&)
+    # Iterates in batching order, ignoring the scope's ordering.
+    def each_record_in_scope(**, &)
+      scoped_query.find_each(**, &)
     end
 
     def page_items
@@ -284,13 +303,15 @@ module ActiveScaffold::Actions
 
       active_scaffold_config.list.filters.inject(query) do |q, filter|
         default_option = filter[filter.default_option]
-        filter_option = params[filter.name] ? filter[params[filter.name]] : default_option
+        value = params[filter.name] || filter.default_option&.to_s
+        filter_option = filter[value]
+        filter_option ||= dynamic_filter_option(filter, value) if filter.dynamic? && value
         unless filter_allowed?(filter)
-          track_filter filter_option, default_option, :disallowed if params.key?(filter.name)
+          track_filter filter_option, default_option, :disallowed, filter if params.key?(filter.name)
           next q
         end
 
-        apply_filter q, filter_option, default_option
+        apply_filter q, filter_option, default_option, filter
       end
     end
 
@@ -298,26 +319,44 @@ module ActiveScaffold::Actions
       !filter.security_method_set? || send(filter.security_method)
     end
 
-    def apply_filter(query, filter_option, default_option)
+    def dynamic_filter_option(filter, value)
+      ActiveScaffold::DataStructures::FilterOption.new(
+        filter.name, value,
+        conditions: ->(query) { query.where(dynamic_filter_conditions(filter, value)) }
+      )
+    end
+
+    def dynamic_filter_conditions(filter, value)
+      raise ArgumentError, "Dynamic filter '#{filter.name}' requires conditions" unless filter.conditions
+
+      if filter.conditions.is_a?(Proc)
+        instance_exec(value, &filter.conditions)
+      else
+        send(filter.conditions, value)
+      end
+    end
+
+    def apply_filter(query, filter_option, default_option, filter = nil)
       if filter_option.nil? || !filter_allowed?(filter_option)
-        track_filter filter_option, default_option, filter_option ? :disallowed : :unknown
+        track_filter filter_option, default_option, filter_option ? :disallowed : :unknown, filter
         return query
       end
 
-      track_filter filter_option, default_option, :applied
+      track_filter filter_option, default_option, :applied, filter
       case filter_option.conditions
       when Proc then instance_exec query, &filter_option.conditions
       else query.where(filter_option.conditions)
       end
     end
 
-    def track_filter(filter_option, default_option, status)
+    def track_filter(filter_option, default_option, status, filter = nil)
+      filter_name = filter ? filter.name : default_option.filter_name
       @filter_states ||= {}
-      @filter_states[default_option.filter_name] = {
+      @filter_states[filter_name] = {
         option: filter_option,
         status: status,
-        default: filter_option == default_option,
-        requested: params.key?(default_option.filter_name)
+        default: filter ? filter_option&.name == filter.default_option : filter_option == default_option,
+        requested: params.key?(filter_name)
       }
     end
 

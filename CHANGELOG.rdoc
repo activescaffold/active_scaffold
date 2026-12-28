@@ -1,6 +1,50 @@
 = Unreleased
 - Restrict nested +named_scope+ requests to scopes registered in the parent scaffold's +config.nested.allowed_scopes+ string set, rejecting unregistered methods before invocation. Scoped links register their effective scope automatically. Applications building custom scoped links can register scopes explicitly with +config.nested.allowed_scopes.add('scope_name')+ during configuration.
 - Ignore unsupported ranges and trend units in field search on date columns instead of raising an error.
+- Add +ActiveScaffold.request+ for plugins and bubbling +as:request:*+ events alongside UJS events. Use +as:request:prepare+ to change the URL or add parameters before serialization and +as:request:before+ for headers. Both events support cancellation.
+- Keep +render :super+ on the correct scaffold view when Rails resolves a Turbo Frame layout.
+- Expose static column constraints from model validations, form options and database metadata. +column.constraints+ uses shared rules. Pass +:create+ or +:update+ to include action-specific rules. Numeric inputs use the same bounds and respect the current record's validation context.
+- Respect +allow_nil+, +allow_blank+, +except_on+ and inclusion lists containing nil when inferring required fields.
+- Declare member and collection actions with +config.custom_actions.add+ to generate controller actions and links for forms, display views, and commands. Applications still define the routes.
+- Iterate +each_record_in_scope+ with +find_each+ to load records in batches, forwarding keyword options such as +batch_size+, +cursor+, and +order+. Iteration follows batching order rather than the scope's configured ordering.
+- Support dynamic list filter options from helpers or procs, with conditions supplied by controller methods or procs receiving the selected value.
+- Keep parent list filters out of nested links while preserving explicitly configured child filters.
+- Merge action-link parameters before caching URLs to avoid duplicate query parameters.
+- Reset cache keys when copying links so changed parameters use separate cached URLs.
+- Disable implicit URL parameter filtering by default: +conditions_from_params_allowed_columns+ now defaults to +[]+. Set an explicit list of permitted columns to enable filtering, or set it to +nil+ to retain legacy filtering on all database columns. +conditions_from_params_excluded_columns+ defaults to +nil+; exclusions still take precedence over allowances. Unrestricted filtering can reveal hidden or unauthorized values through matching records or counts.
+- Remove legacy full-attribute association serialization and its 4.4 +unsafe_api_associations+ compatibility setting.
+- Fix DatePicker date-only formats containing a numeric month so +mm+ is not incorrectly treated as the beginning of a time format.
+- Remove the Semantic Attributes bridge. The archived +semantic_attributes+ gem cannot load on the supported Ruby and Rails versions.
+- Remove the obsolete FileColumn bridge. FileColumn is not compatible with the supported Rails and Ruby versions.
+- Fix nullable boolean field search to preserve the null option instead of casting it to true.
+- Fix numerical constraints for odd and even validations to set the step and adjust the minimum from validation bounds.
+- Fix select form UIs on nested through associations by comparing wrapped association reflections correctly.
+- Drop support for Rails 7.2, Rails 8.0, and Ruby 3.2. Master now requires Rails 8.1 or newer and Ruby 3.3 or newer.
+- Test the limited Mongoid 9.1 metadata and query compatibility layer on Rails 8.1. Mongoid write actions remain unsupported. Remove the obsolete ActiveMongoid integration, which cannot be installed on supported Ruby versions.
+- Remove support for the obsolete +render_component+ integration. Embedded ActiveScaffold components now always load through AJAX, and parent scaffolds refresh through +ActiveScaffold.reload+.
+- Encode URLs and JSON values embedded in JavaScript responses as JavaScript literals instead of marking raw output as HTML safe.
+- Remove deprecated inline JavaScript datepicker and TinyMCE settings. Configuration must reference a registered callback name, and other datepicker values must use JSON-compatible data attributes.
+- Require TinyMCE 6 or newer, removing the legacy TinyMCE 5 editor initialization path. TinyMCE 5 reached end of support in April 2023.
+- Make HTML safety explicit in +as_+ translations. This is a backward-incompatible change: ordinary translations are no longer marked HTML safe. Applications must move translations containing markup under an +html+ subkey:
+
+    # Before
+    active_scaffold:
+      greeting: "<strong>Hello, %{name}</strong>"
+
+    # After
+    active_scaffold:
+      greeting:
+        html: "<strong>Hello, %{name}</strong>"
+
+  +as_(:greeting)+ prefers +active_scaffold.greeting.html+ and marks only that entry HTML safe. Dynamic interpolation values are escaped using Rails' HTML translation behavior, while already HTML-safe values are preserved.
+- Require keyword arguments for optional boolean parameters, completing the deprecation introduced in 4.4.5
+- Add an option to enable pagination for API and other non-HTML formats; this will become the default in the next version. Include total record and page counts in response headers
+- Add ActionColumns#insert to insert columns or layout groups at a specific position
+- Add a default-enabled Choices.js bridge with form and search UI helpers
+- Check action link security methods when processing member actions, passing the record when available
+- Improve list column links by using the configured empty-field text for blank labels
+- Removing the obsolete IE6 non-breaking-space workaround in the list
+- Applying association authorization only to automatically generated association links, custom links use normal action link authorization
 
 = 4.4.11
 - Preserve child foreign keys when saving nested records after a new parent with collection autosave disabled, while avoiding duplicate children in +avoid_changes+ form updates.
@@ -47,6 +91,7 @@
 
   Reference their names from configuration instead of embedding function source:
 
+    # Datepicker column options
     config.columns[:starts_on].options[:data] = {beforeshowday: 'availableDate'}
 
     # config/tinymce.yml

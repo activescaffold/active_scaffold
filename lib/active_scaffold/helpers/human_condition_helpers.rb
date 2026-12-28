@@ -14,11 +14,16 @@ module ActiveScaffold
         elsif search_ui && override_human_condition?(search_ui)
           send(override_human_condition(search_ui), column, value)
         else
-          logger.warn "undefined active_scaffold_human_condition method for search_ui #{search_ui} on column #{column.name}"
+          logger.warn "undefined active_scaffold_human_condition method for search_ui #{search_ui} " \
+                      "on column #{column.name}"
         end
       end
 
       def active_scaffold_human_filter_for(filter_option)
+        filter = active_scaffold_config.list.filters[filter_option.filter_name]
+        if filter.dynamic?
+          filter_option = filter_options(filter).find { |option| option.name == filter_option.name } || filter_option
+        end
         filter_option.label
       end
 
@@ -38,8 +43,14 @@ module ActiveScaffold
       end
 
       def active_scaffold_human_condition_integer(column, value)
-        from = format_number_value(controller.class.condition_value_for_numeric(column, value['from']), column.options) if value['from'].present?
-        to = "- #{format_number_value(controller.class.condition_value_for_numeric(column, value['to']), column.options)}" if value['opt'] == 'BETWEEN'
+        if value['from'].present?
+          from = format_number_value(controller.class.condition_value_for_numeric(column, value['from']),
+                                     column.options)
+        end
+        if value['opt'] == 'BETWEEN'
+          to = "- #{format_number_value(controller.class.condition_value_for_numeric(column, value['to']),
+                                        column.options)}"
+        end
         format_human_condition column, value['opt'].downcase, from, to
       end
       alias active_scaffold_human_condition_decimal active_scaffold_human_condition_integer
@@ -91,14 +102,6 @@ module ActiveScaffold
           I18n.t 'date.formats.default'
         end
       end
-      # def active_scaffold_human_condition_date(column, value)
-      #   conversion = column.column_type == :date ? :to_date : :to_time
-      #   from = controller.class.condition_value_for_datetime(column, value['from'], conversion)
-      #   from = I18n.l from if from
-      #   to = controller.class.condition_value_for_datetime(column, value['to'], conversion) if value['opt'] == 'BETWEEN' || (value['opt'].nil? && value['to'])
-      #   to = "- #{I18n.l to}" if to
-      #   format_human_condition column, value['opt'], from, to
-      # end
 
       def active_scaffold_human_condition_boolean(column, value)
         attribute = column.label
@@ -117,17 +120,11 @@ module ActiveScaffold
 
           associated = associated['from']
         end
-        associated = [associated] unless associated.is_a? Array
-        associated = associated.compact_blank
+        associated = Array.wrap(associated).compact_blank
         if column.association
-          method = column.options[:label_method] || :to_label
-          associated = column.association.klass.where(id: associated.map(&:to_i)).map(&method)
+          associated = _as_human_condition_association_labels(column, associated)
         elsif column.options[:options]
-          associated = associated.collect do |value|
-            text, val = column.options[:options].find { |t, v| (v.nil? ? t : v).to_s == value.to_s }
-            value = active_scaffold_translated_option(column, text, val).first if text
-            value
-          end
+          associated = _as_human_condition_option_labels(column, associated)
         end
         as_(:association, scope: :human_conditions, column: attribute, value: associated.join(', '))
       end
@@ -135,8 +132,21 @@ module ActiveScaffold
       alias active_scaffold_human_condition_multi_select active_scaffold_human_condition_select
       alias active_scaffold_human_condition_select_multiple active_scaffold_human_condition_select
       alias active_scaffold_human_condition_record_select active_scaffold_human_condition_select
-      alias active_scaffold_human_condition_chosen active_scaffold_human_condition_select
-      alias active_scaffold_human_condition_multi_chosen active_scaffold_human_condition_select
+
+      def _as_human_condition_association_labels(column, associated)
+        method = column.options[:label_method] || :to_label
+        column.association.klass.where(id: associated.map(&:to_i)).map(&method)
+      end
+
+      def _as_human_condition_option_labels(column, associated)
+        associated.collect do |value|
+          text, option_value = column.options[:options].find do |text, candidate|
+            (candidate.nil? ? text : candidate).to_s == value.to_s
+          end
+          text ? active_scaffold_translated_option(column, text, option_value).first : value
+        end
+      end
+      private :_as_human_condition_association_labels, :_as_human_condition_option_labels
 
       # the naming convention for overriding form fields with helpers
       def override_human_condition_column(column)

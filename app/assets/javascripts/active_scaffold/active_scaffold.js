@@ -67,11 +67,49 @@
       global.Class = BaseClass;
     })(window);
 
+    // A script response can remove the source before the request completes.
+    // Keep the original element in the same detail object for the whole request.
+    function requestEvents(element, method, url, headers = {}) {
+      const form = element.closest?.('form.as_form');
+      const scaffold = element.closest?.('.active-scaffold, .active-scaffold-component');
+      const detail = {
+        element, method: method.toUpperCase(), url: new URL(url, document.baseURI).href,
+        params: new URLSearchParams(), headers: {...headers}, status: null, responseText: null
+      };
+
+      function emit(phase) {
+        const target = [element, form, scaffold].find(node => node?.isConnected) || document;
+        return target.dispatchEvent(new CustomEvent('as:request:' + phase, {
+          bubbles: true, cancelable: phase === 'prepare' || phase === 'before', detail
+        }));
+      }
+
+      return {
+        detail,
+        prepare: () => emit('prepare'),
+        before(settings) {
+          detail.method = settings.type.toUpperCase();
+          detail.url = new URL(settings.url, document.baseURI).href;
+          return emit('before');
+        },
+        send: () => emit('send'),
+        outcome(phase, status, responseText) {
+          detail.status = status;
+          detail.responseText = responseText;
+          emit(phase);
+        },
+        complete: () => emit('complete')
+      };
+    }
+
+    const ujs = window.ActiveScaffold._initUjs($, requestEvents);
+
     /*
      * Simple utility methods
      */
 
     window.ActiveScaffold = Object.assign(window.ActiveScaffold || {}, {
+      request: ujs.request,
       last_focus: null,
       setup_callbacks: [],
       setup: function(container) {
@@ -109,13 +147,18 @@
         var paginate_link = jQuery('.active-scaffold-pagination.auto-paginate a:first', element);
         if (paginate_link.length) {
           var pagination = paginate_link.closest('.auto-paginate');
-          pagination.find('.as_paginate').hide();
-          pagination.find('.loading-indicator').css({visibility: 'visible'});
-          ActiveScaffold.auto_load_page(paginate_link.attr('href'), {auto_pagination: true});
+          ActiveScaffold.auto_load_page(paginate_link.attr('href'), {auto_pagination: true}, pagination);
         }
       },
-      auto_load_page: function(href, params) {
-        jQuery.get(href, params, null, 'script');
+      auto_load_page: function(href, params, pagination) {
+        ActiveScaffold.request(pagination?.[0], {
+          url: href, data: params, responseType: 'script',
+          beforeSend() {
+            if (!pagination) return;
+            pagination.find('.as_paginate').hide();
+            pagination.find('.loading-indicator').css({visibility: 'visible'});
+          }
+        });
       },
       sort_table: function(table, column, descending) {
         // Group rows: each group starts with a sortable row + its adapter rows
@@ -236,19 +279,27 @@
         jQuery('.active-scaffold-component .load-embedded', element).each(function(index, item) {
           item = jQuery(item);
           var indicator = item.closest('.active-scaffold-component').find('.loading-indicator');
-          indicator.css({visibility: 'visible'});
-          item.closest('.active-scaffold-component').load(item.attr('href'), function(response, status, xhr) {
-            if (status == 'error') {
+          var component = item.closest('.active-scaffold-component');
+          ActiveScaffold.request(item[0], {
+            url: item.attr('href'),
+            responseType: 'html',
+            beforeSend() { indicator.css({visibility: 'visible'}); },
+            success(html) { component.html(html).trigger('as:element_updated'); },
+            error() {
               indicator.css({visibility: 'hidden'});
               indicator.after(item.data('error-msg'));
-            } else jQuery(this).trigger('as:element_updated');
+            }
           });
         });
       },
       reload_embedded: function(element_or_selector) {
         var item = jQuery(element_or_selector);
-        item.load(item.data('refresh'), function() {
-          jQuery(this).trigger('as:element_updated');
+        if (!item.length) return;
+        ActiveScaffold.request(item[0], {
+          url: item.data('refresh'),
+          responseType: 'html',
+          success(html) { item.html(html); },
+          complete() { item.trigger('as:element_updated'); }
         });
       },
 
@@ -291,7 +342,7 @@
         }
       },
       reload: function(url) {
-        jQuery.ajax({url: url, dataType: 'script', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+        ActiveScaffold.request(document, {url: url, responseType: 'script', headers: {'X-Requested-With': 'XMLHttpRequest'}});
       },
       removeSortClasses: function(scaffold) {
         if (typeof(scaffold) == 'string') scaffold = '#' + scaffold;
@@ -467,9 +518,12 @@
       },
 
       create_record_row_from_url: function(action_link, url, options) {
-        jQuery.get(url, function(row) {
-          ActiveScaffold.create_record_row(action_link.scaffold(), row, options);
-          action_link.close();
+        ActiveScaffold.request(action_link.scaffold()[0], {
+          url,
+          success(row) {
+            ActiveScaffold.create_record_row(action_link.scaffold(), row, options);
+            action_link.close();
+          }
         });
       },
 
@@ -538,11 +592,11 @@
       process_checkbox_inplace_edit: function(checkbox, options) {
         var checked = checkbox.is(':checked'), td = checkbox.closest('td');
         if (checked === true) options['params'] += '&value=1';
-        jQuery.ajax({
+        ActiveScaffold.request(checkbox[0], {
           url: options.url,
-          type: "POST",
+          method: 'POST',
           data: options['params'],
-          dataType: options.ajax_data_type,
+          responseType: options.ajax_data_type,
           headers: {'X-Requested-With': 'XMLHttpRequest'},
           beforeSend: function(request, settings) {
             if (options.beforeSend) options.beforeSend.call(checkbox, request, settings);
@@ -555,6 +609,8 @@
           success: function(request){
             td.closest('tr').find('td.actions .loading-indicator').css('visibility','hidden');
           }
+        }).fail(function(xhr, status) {
+          if (status === 'canceled') checkbox.prop('checked', !checked);
         });
       },
 
@@ -571,6 +627,7 @@
 
       create_inplace_editor: function(span, options) {
         span.removeClass('hover');
+        options.ajax = settings => ActiveScaffold.request(span[0], settings);
         span.editInPlace(options);
         span.trigger('click.editInPlace');
       },
@@ -645,9 +702,9 @@
       },
 
       record_select_onselect: function(edit_associated_url, active_scaffold_id, id){
-        jQuery.ajax({
+        ActiveScaffold.request(document.getElementById(active_scaffold_id), {
           url: edit_associated_url.replace('--ID--', id),
-          dataType: 'script',
+          responseType: 'script',
           headers: {'X-Requested-With': 'XMLHttpRequest'},
           error: function(xhr, textStatus, errorThrown){
             ActiveScaffold.report_500_response(active_scaffold_id, xhr)
@@ -768,27 +825,19 @@
       update_column: function(element, url, send_form, source_id, val, additional_params) {
         if (!element) element = jQuery('#' + source_id);
         var as_form = element.closest('form.as_form');
-        var params = null;
-
-        if (send_form) {
-          var selector, base = as_form;
-          if (send_form == 'row') base = element.closest('.association-record, form');
-          if (selector = element.data('update_send_form_selector'))
-            params = base.find(selector).serialize();
-          else if (base != as_form) params = base.find(':input').serialize();
-          else params = base.serialize();
-          params += '&_method=&' + jQuery.param({"source_id": source_id});
-          if (additional_params) params += '&' + additional_params;
-        } else {
-          params = {value: val};
-          params.source_id = source_id;
-        }
-
-        jQuery.ajax({
-          url: url,
-          data: params,
-          type: 'post',
-          dataType: 'script',
+        const legacy = ujs.fieldEvents(element, as_form);
+        ActiveScaffold.request(element[0], {
+          url,
+          data() {
+            if (!send_form) return {value: val, source_id};
+            const selector = element.data('update_send_form_selector');
+            const base = send_form === 'row' ? element.closest('.association-record, form') : as_form;
+            const fields = selector ? base.find(selector) : base === as_form ? base : base.find(':input');
+            const params = fields.serialize() + '&_method=&' + jQuery.param({source_id});
+            return additional_params ? params + '&' + additional_params : params;
+          },
+          method: 'POST',
+          responseType: 'script',
           headers: {'X-Requested-With': 'XMLHttpRequest'},
           beforeSend: function(xhr, settings) {
             element.nextAll('img.loading-indicator').css('visibility','visible');
@@ -800,32 +849,22 @@
               jQuery(last_focus).blur();
               ActiveScaffold.last_focus = last_focus;
             }
-            //ActiveScaffold.disable_form(as_form); // not needed: called from on('ajax:beforeSend', 'form.as_form')
-
-            if (jQuery.rails.fire(element, 'ajax:beforeSend', [xhr, settings])) {
-              element.trigger('ajax:send', xhr);
-            } else {
+            if (!legacy.beforeSend(xhr, settings)) {
               jQuery(ActiveScaffold.last_focus).focus();
               return false;
             }
           },
-          success: function(data, status, xhr) {
-            as_form.find('#'+element.attr('id')).trigger('ajax:success', [data, status, xhr]);
-          },
+          success: legacy.success,
+          error: legacy.error,
           complete: function(xhr, status) {
             element = as_form.find('#'+element.attr('id'));
             element.nextAll('img.loading-indicator').css('visibility','hidden');
-            var complete_element = element.length ? element : as_form;
-            complete_element.trigger('ajax:complete', [xhr, status]);
+            legacy.complete(element, xhr, status);
             if (ActiveScaffold.last_focus) {
               var item = jQuery(ActiveScaffold.last_focus);
               if (item.closest('body').length == 0 && item.attr('id')) item = jQuery('#' + item.attr('id'));
               if (status != 'error') item.focus().select();
             }
-          },
-          error: function (xhr, status, error) {
-            element = as_form.find('#'+element.attr('id'));
-            element.trigger('ajax:error', [xhr, status, error]);
           }
         });
       },
@@ -1149,8 +1188,11 @@
           ActiveScaffold.update_row(this.target, content);
         } else if (this.refresh_url) {
           var target = this.target;
-          jQuery.get(this.refresh_url, function(e, status, xhr) {
-            ActiveScaffold.update_row(target, xhr.responseText);
+          ActiveScaffold.request(target[0], {
+            url: this.refresh_url,
+            success(e, status, xhr) {
+              ActiveScaffold.update_row(target, xhr.responseText);
+            }
           });
         }
       },
@@ -1217,36 +1259,6 @@
     });
 
     jQuery(document).ready(function($) {
-      /* It should not be needed, latest chrome is caching by itself
-        if (ActiveScaffold.config.conditional_get) jQuery.ajaxSettings.ifModified = true;
-        jQuery(document).on('ajax:beforeSend', function(event, xhr, settings){
-          xhr.cacheUrl = settings.url;
-        });
-        jQuery(document).on('ajax:success', function(event, data, status, xhr){
-          var etag=xhr.getResponseHeader("etag");
-          if (etag && xhr.status==304) {
-            var key = etag + xhr.cacheUrl;
-            xhr.responseText=jQuery(document).data(key);
-            var conv = jQuery(document).data('type-'+key);
-            if (conv) conv(xhr.responseText);
-          }
-        });
-        jQuery(document).ajaxComplete(function(event, xhr, settings){
-          var etag=xhr.getResponseHeader("etag");
-          if (etag && settings.ifModified && xhr.responseText) {
-            var key = etag + xhr.cacheUrl;
-            jQuery(document).data(key, xhr.responseText);
-            var contentType = xhr.getResponseHeader('Content-Type');
-            for(var s in settings.contents) {
-              if (settings.contents[s].test(contentType)) {
-                var conv = settings.converters['text '+s];
-                if (typeof conv == 'function') jQuery(document).data('type-'+key, conv);
-                break;
-              }
-            }
-          }
-        });
-      */
       if (/1\.[2-7]\..*/.test(jQuery().jquery)) {
         var error = 'ActiveScaffold requires jquery 1.8.0 or greater, please use jquery-rails 2.1.x gem or greater';
         if (typeof console != 'undefined') console.error(error);
@@ -1262,36 +1274,25 @@
           });
         }
       });
-      jQuery(document).on('ajax:beforeSend', 'form.as_form', function(event) {
-        var as_form = jQuery(this).closest("form");
-        if (as_form.data('loading') == true) {
-          if (!jQuery(event.target).data('skip-disable-form')) ActiveScaffold.disable_form(as_form);
-        }
-        return true;
+      const disabledFormRequests = new WeakSet();
+      jQuery(document).on('as:request:send', 'form.as_form', function(event) {
+        const form = jQuery(this);
+        if (!form.data('loading') || jQuery(event.target).data('skip-disable-form')) return;
+        disabledFormRequests.add(event.detail);
+        ActiveScaffold.disable_form(form);
       });
-
-      jQuery(document).on('ajax:complete', 'form.as_form', function(event) {
-        var as_form = jQuery(this).closest("form");
-        if (as_form.data('loading') == true) {
-          ActiveScaffold.enable_form(as_form);
-        }
+      jQuery(document).on('as:request:complete', 'form.as_form', function(event) {
+        if (disabledFormRequests.delete(event.detail)) ActiveScaffold.enable_form(jQuery(this));
       });
-      jQuery(document).on('ajax:complete', 'form.live', function(event) {
-        ActiveScaffold.focus_first_element_of_form(jQuery(this).closest("form"));
+      jQuery(document).on('as:request:complete', 'form.live', function() {
+        ActiveScaffold.focus_first_element_of_form(jQuery(this));
       });
       jQuery(document).on('keyup keypress', 'form.search.live input', function(e) {
         if (e.keyCode == 13) e.preventDefault();
       });
-      jQuery(document).on('ajax:error', 'form.as_form', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'form.as_form', function(event) {
         var as_div = jQuery(this).closest("div.active-scaffold");
-        if (as_div.length) {
-          ActiveScaffold.report_500_response(as_div, xhr);
-        }
+        if (as_div.length) ActiveScaffold.report_500_response(as_div, event.detail);
       });
       jQuery(document).on('submit', 'form.as_form:not([data-remote])', function(event) {
         var as_form = jQuery(this).closest("form"), form_id = as_form.attr('id'), iframe, interval, doc, cookie;
@@ -1317,42 +1318,30 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:before', 'a.as_action[data-prompt]', function(e, xhr, settings){
-        var link = jQuery(this), value = prompt(link.data('prompt'));
-        if (value) {
-          link.data('params', jQuery.param({value: value}));
-        } else if (jQuery(this).data('prompt-required')) {
-          e.stopImmediatePropagation();
-          return false;
-        } else {
-          link.removeData('params');
+      jQuery(document).on('as:request:prepare', 'a.as_action[data-prompt]', function(event) {
+        const value = prompt(this.dataset.prompt);
+        if (value) event.detail.params.set('value', value);
+        else if (jQuery(this).data('prompt-required')) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
         }
-        return true;
       });
-      jQuery(document).on('ajax:before', 'a.as_action', function(event) {
+      jQuery(document).on('as:request:prepare', 'a.as_action', function(event) {
+        const action = ActiveScaffold.ActionLink.get(this);
+        if (action?.is_disabled()) event.preventDefault();
+      });
+      jQuery(document).on('as:request:send', 'a.as_action', function() {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
-        if (action_link) {
-          if (action_link.is_disabled()) {
-            return false;
-          } else {
-            if (action_link.position == 'popup') ActiveScaffold.open_popup('<div class="loading"></div>', action_link);
-            if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','visible');
-            action_link.disable();
-          }
-        }
-        return true;
+        if (!action_link) return;
+        if (action_link.position == 'popup') ActiveScaffold.open_popup('<div class="loading"></div>', action_link);
+        if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','visible');
+        action_link.disable();
       });
-      jQuery(document).on('ajax:success', 'a.as_action', function(event, response) {
-        if (event.detail && !response) {
-          response = event.detail[0];
-          // rails-ujs parses text/html responses into a Document, which cannot be inserted and
-          // loses table rows parsed outside a table, so use the raw response from the XHR.
-          if (response instanceof Document && event.detail[2]) response = event.detail[2].responseText;
-        }
+      jQuery(document).on('as:request:success', 'a.as_action', function(event) {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
         if (action_link) {
           if (action_link.position) {
-            action_link.insert(response);
+            action_link.insert(event.detail.responseText);
             if (action_link.hide_target) action_link.target.hide();
             if (action_link.hide_content) action_link.content.hide();
           } else {
@@ -1367,15 +1356,11 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:error', 'a.as_action', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error as:request:abort', 'a.as_action', function(event) {
         var action_link = ActiveScaffold.ActionLink.get(jQuery(this));
         if (action_link) {
-          ActiveScaffold.report_500_response(action_link.scaffold_id(), xhr);
+          if (event.type === 'as:request:abort' && !action_link.is_disabled()) return;
+          if (event.type === 'as:request:error') ActiveScaffold.report_500_response(action_link.scaffold_id(), event.detail);
           if (action_link.position == 'popup') action_link.close();
           if (action_link.loading_indicator) action_link.loading_indicator.css('visibility','hidden');
           action_link.enable();
@@ -1383,22 +1368,23 @@
         return true;
       });
       jQuery(document).on({
-        'ajax:before': function () {
+        'as:request:prepare': function(event) {
+          event.detail.url = jQuery('option:selected', this).data('url');
+        }, 'as:request:send': function () {
           var $this = jQuery(this), indicator_id = $this.data('loading-indicator-id'),
             $indicator = indicator_id ? jQuery('#' + indicator_id) : jQuery();
           if (!$indicator.length) $indicator = $this.parent().find('.loading-indicator');
           if (!$indicator.length) $indicator = $this.closest('.active-scaffold-header').find('.loading-indicator:first');
           $indicator.css('visibility', 'visible');
-          $this.data('url', jQuery('option:selected', this).data('url'));
-        }, 'ajax:complete': function () {
+        }, 'as:request:complete': function () {
           var $this = jQuery(this), indicator_id = $this.data('loading-indicator-id'),
             $indicator = indicator_id ? jQuery('#' + indicator_id) : jQuery();
           if (!$indicator.length) $indicator = $this.parent().find('.loading-indicator');
           if (!$indicator.length) $indicator = $this.closest('.active-scaffold-header').find('.loading-indicator');
           $indicator.css('visibility', 'hidden');
         }
-      }, ':input[data-remote="url"]:not(data-url)');
-      jQuery(document).on('ajax:before', 'a.as_cancel', function(event) {
+      }, ':input[data-remote="url"]');
+      jQuery(document).on('as:request:prepare', 'a.as_cancel', function(event) {
         var as_cancel = jQuery(this);
         var action_link = ActiveScaffold.find_action_link(as_cancel);
 
@@ -1412,7 +1398,7 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:success', 'a.as_cancel', function(event) {
+      jQuery(document).on('as:request:success', 'a.as_cancel', function(event) {
         var link = jQuery(this), action_link = ActiveScaffold.find_action_link(link);
 
         if (action_link && action_link.position) {
@@ -1424,19 +1410,14 @@
         }
         return true;
       });
-      jQuery(document).on('ajax:error', 'a.as_cancel', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'a.as_cancel', function(event) {
         var action_link = ActiveScaffold.find_action_link(jQuery(this));
         if (action_link) {
-          ActiveScaffold.report_500_response(action_link.scaffold_id(), xhr);
+          ActiveScaffold.report_500_response(action_link.scaffold_id(), event.detail);
         }
         return true;
       });
-      jQuery(document).on('ajax:before', 'a.as_sort', function(event) {
+      jQuery(document).on('as:request:prepare', 'a.as_sort', function(event) {
         var as_sort = jQuery(this), table = as_sort.closest('.list-table'),
           header_cell = as_sort.closest('[class$="-column_heading"],[class*="-column_heading "]'),
           ascending = header_cell.is('.sorted.asc');
@@ -1449,21 +1430,17 @@
             event.preventDefault();
             return false;
           }
-        } else {
-          as_sort.closest('th').addClass('loading');
-          return true;
         }
       });
-      jQuery(document).on('ajax:error', 'a.as_sort', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:send', 'a.as_sort', function() {
+        jQuery(this).closest('th').addClass('loading');
+      });
+      jQuery(document).on('as:request:error', 'a.as_sort', function(event) {
         var as_scaffold = jQuery(this).closest('.active-scaffold');
-        ActiveScaffold.report_500_response(as_scaffold, xhr);
+        ActiveScaffold.report_500_response(as_scaffold, event.detail);
+      });
+      jQuery(document).on('as:request:complete', 'a.as_sort', function() {
         jQuery(this).closest('th').removeClass('loading');
-        return true;
       });
       jQuery(document).on('mouseenter mouseleave', 'td.in_place_editor_field', function(event) {
         var td = jQuery(this), span = td.find('span.in_place_editor_field');
@@ -1498,36 +1475,30 @@
         var file_line = jQuery(this).closest('.file-input-controls');
         file_line.find('.remove_file').val('false');
       });
-      jQuery(document).on('ajax:before', 'a.as_paginate',function(event) {
+      jQuery(document).on('as:request:send', 'a.as_paginate', function() {
         var as_paginate = jQuery(this);
         as_paginate.prevAll('img.loading-indicator').css('visibility','visible');
         return true;
       });
-      jQuery(document).on('ajax:error', 'a.as_paginate', function(event, xhr, status, error) {
-        if (event.detail && !xhr) {
-          error = event.detail[0];
-          status = event.detail[1];
-          xhr = event.detail[2];
-        }
+      jQuery(document).on('as:request:error', 'a.as_paginate', function(event) {
         var as_scaffold = jQuery(this).closest('.active-scaffold');
-        ActiveScaffold.report_500_response(as_scaffold, xhr);
+        ActiveScaffold.report_500_response(as_scaffold, event.detail);
         return true;
       });
-      jQuery(document).on('ajax:complete', 'a.as_paginate', function(event) {
+      jQuery(document).on('as:request:complete', 'a.as_paginate', function(event) {
         jQuery(this).prevAll('img.loading-indicator').css('visibility','hidden');
         return true;
       });
-      jQuery(document).on('ajax:before', 'a.as_add_existing, a.as_replace_existing', function(event) {
+      jQuery(document).on('as:request:prepare', 'a.as_add_existing, a.as_replace_existing', function(event) {
         var prev = jQuery(this).prev();
         if (!prev.is(':input')) prev = prev.find(':input');
         var id = prev.val();
         if (id) {
-          if (!jQuery(this).data('href')) jQuery(this).data('href', jQuery(this).attr('href'));
-          jQuery(this).attr('href', jQuery(this).data('href').replace('--ID--', id));
+          event.detail.url = event.detail.url.replace('--ID--', id);
           return true;
         } else return false;
       });
-      jQuery(document).on('ajax:complete', '.action_group.dyn > .dynamic-menu a', function(event) {
+      jQuery(document).on('as:request:complete', '.action_group.dyn > .dynamic-menu a', function(event) {
         var action_link = ActiveScaffold.find_action_link(event.target), link = jQuery(event.target);
         if (action_link && action_link.loading_indicator) action_link.loading_indicator.css('visibility', 'hidden');
         setTimeout(function() {
@@ -1688,14 +1659,16 @@
       jQuery(window).on('popstate', function(e) {
         var state = e.originalEvent.state;
         if (!state || !state.active_scaffold) return;
-        jQuery.ajax({
+        ActiveScaffold.request(document, {
           url: document.location.href,
           data: jQuery.extend({'_popstate': true}, state.active_scaffold),
-          dataType: 'script',
+          responseType: 'script',
           headers: {'X-Requested-With': 'XMLHttpRequest'},
-          cache: true
+          cache: true,
+          beforeSend() {
+            jQuery('.active-scaffold:first th .as_sort:first').closest('th').addClass('loading');
+          }
         });
-        jQuery('.active-scaffold:first th .as_sort:first').closest('th').addClass('loading');
       });
 
       // call setup on document.ready if Turbolinks not enabled
@@ -1744,6 +1717,9 @@
     jQuery(window).on('scroll resize', ActiveScaffold.update_floating_form_footer);
   };
 
+  if (typeof module === 'object' && module.exports && !window.ActiveScaffold?._initUjs) {
+    require('./ujs');
+  }
   if (window.jQuery) {
     activeScaffoldInit(jQuery);
   } else if (typeof exports === 'object' && typeof module === 'object') {

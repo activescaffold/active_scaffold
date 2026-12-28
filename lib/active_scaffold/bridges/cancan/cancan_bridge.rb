@@ -9,21 +9,18 @@
 #       end
 #     end
 #
-module CanCan
-  module Ability
-    def as_action_aliases
-      alias_action :list, :show_search, :render_field, to: :read
-      alias_action :update_column, :edit_associated, :new_existing, :add_existing, to: :update
-      alias_action :delete, :destroy_existing, to: :destroy
-    end
-  end
-end
 
 module ActiveScaffold::Bridges
   class Cancan
-    # controller level authorization
-    # As already has callbacks to ensure authorization at controller method via "authorization_method"
-    # but let's include this too, just in case, no sure how performance is affected tough :TODO benchmark
+    module Ability
+      def as_action_aliases
+        alias_action :list, :show_search, :render_field, to: :read
+        alias_action :update_column, :edit_associated, :new_existing, :add_existing, to: :update
+        alias_action :delete, :destroy_existing, to: :destroy
+      end
+    end
+
+    # CanCanCan provides a controller-level authorization check in addition to Active Scaffold's authorized_for? checks.
     module ClassMethods
       def active_scaffold(model_id = nil, &)
         super
@@ -43,7 +40,7 @@ module ActiveScaffold::Bridges
     # beginning of chain integration
     module Actions
       module Core
-        # :TODO can this be expanded more ?
+        # Scope Active Scaffold queries using the current CanCanCan ability.
         def beginning_of_chain
           super.accessible_by(current_ability)
         end
@@ -65,9 +62,8 @@ module ActiveScaffold::Bridges
           prepend_before_action :assign_current_ability_to_models
         end
 
-        # We need to give the ActiveRecord classes a handle to the current ability. We don't want to just pass the object,
-        # because the object may change (someone may log in or out). So we give ActiveRecord a proc that ties to the
-        # current_ability_method on this ApplicationController.
+        # Expose the current ability to ActiveRecord through a proc instead of passing the object. The object may
+        # change when someone logs in or out, and the proc keeps it tied to current_ability_method.
         def assign_current_ability_to_models
           ::ActiveScaffold::Registry.current_ability_proc = proc { send(:current_ability) }
         end
@@ -118,7 +114,7 @@ module ActiveScaffold::Bridges
             crud_type_result = action_result = false
           end
           result = (crud_type_result && action_result) || super(options.merge(reason: nil))
-          # return array with nil reason if requested with options[:reason], we don't have reason but caller expects array
+          # The caller expects an array when options[:reason] is set, but CanCan does not provide a reason.
           options[:reason] ? [result, nil] : result
         end
       end

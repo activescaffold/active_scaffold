@@ -6,126 +6,145 @@ module ActiveScaffold::Config
 
     def initialize(core_config)
       super
+      @filters = ActiveScaffold::DataStructures::Filters.new
+      initialize_pagination_settings
+      initialize_sorting
+      initialize_display_settings
+      initialize_behavior_settings
+    end
+
+    def initialize_pagination_settings
       # inherit from global scope
       # full configuration path is: defaults => global table => local table
       @per_page = self.class.per_page
-      @filters = ActiveScaffold::DataStructures::Filters.new
       @page_links_inner_window = self.class.page_links_inner_window
       @page_links_outer_window = self.class.page_links_outer_window
+      @pagination = self.class.pagination
+      @api_pagination = self.class.api_pagination
+      if @api_pagination.nil?
+        ActiveScaffold.deprecator.warn(
+          'Set api_pagination globally to false or true. It will default to true in the next version.'
+        )
+        @api_pagination = false
+      end
+      @auto_pagination = self.class.auto_pagination
+    end
 
-      # originates here
+    def initialize_sorting
       @sorting = ActiveScaffold::DataStructures::Sorting.new(@core.columns, @core.model)
       @sorting.set_default_sorting
+    end
 
-      # inherit from global scope
+    def initialize_display_settings
       @empty_field_text = self.class.empty_field_text
       @association_join_text = self.class.association_join_text
-      @pagination = self.class.pagination
-      @auto_pagination = self.class.auto_pagination
+      @wrap_tag = self.class.wrap_tag
+      @always_show_search = self.class.always_show_search
+      @always_show_create = self.class.always_show_create
+      @messages_above_header = self.class.messages_above_header
+    end
+
+    def initialize_behavior_settings
       @show_search_reset = self.class.show_search_reset
       @show_filter_reset = self.class.show_filter_reset
       @filter_human_message = self.class.filter_human_message
       @reset_link = self.class.reset_link.clone
       @reset_filter_link = self.class.reset_filter_link.clone
-      @wrap_tag = self.class.wrap_tag
-      @always_show_search = self.class.always_show_search
-      @always_show_create = self.class.always_show_create
-      @messages_above_header = self.class.messages_above_header
       @auto_select_columns = self.class.auto_select_columns
       @refresh_with_header = self.class.refresh_with_header
       @local_sorting = self.class.local_sorting
       @calculate_etag = self.class.calculate_etag
     end
+    private :initialize_pagination_settings, :initialize_sorting, :initialize_display_settings,
+            :initialize_behavior_settings
 
     # global level configuration
     # --------------------------
     # include list header on refresh
-    cattr_accessor :refresh_with_header, instance_accessor: false
-    @@refresh_with_header = false
+    cattr_accessor :refresh_with_header, instance_accessor: false, default: false
 
     # enable sorting locally in the browser, when there is only one page
-    cattr_accessor :local_sorting, instance_accessor: false
-    @@local_sorting = false
+    cattr_accessor :local_sorting, instance_accessor: false, default: false
 
     # how many records to show per page
-    cattr_accessor :per_page, instance_accessor: false
-    @@per_page = 15
+    cattr_accessor :per_page, instance_accessor: false, default: 15
 
     # how many page links around current page to show
-    cattr_accessor :page_links_inner_window, instance_accessor: false
-    @@page_links_inner_window = 2
+    cattr_accessor :page_links_inner_window, instance_accessor: false, default: 2
 
     # how many page links around first and last page to show
-    cattr_accessor :page_links_outer_window, instance_accessor: false
-    @@page_links_outer_window = 0
+    cattr_accessor :page_links_outer_window, instance_accessor: false, default: 0
 
     # what string to use when a field is empty
-    cattr_accessor :empty_field_text, instance_accessor: false
-    @@empty_field_text = '-'
+    cattr_accessor :empty_field_text, instance_accessor: false, default: '-'
 
     # display messages above table header
-    cattr_accessor :messages_above_header, instance_accessor: false
-    @@messages_above_header = false
+    cattr_accessor :messages_above_header, instance_accessor: false, default: false
 
     # what string to use to join records from plural associations
-    cattr_accessor :association_join_text, instance_accessor: false
-    @@association_join_text = ', '
+    cattr_accessor :association_join_text, instance_accessor: false, default: ', '
 
     # What kind of pagination to use:
     # * true: The usual pagination
-    # * :infinite: Treat the source as having an infinite number of pages (i.e. don't count the records; useful for large tables where counting is slow and we don't really care anyway)
+    # * :infinite: Treat the source as having an infinite number of pages (i.e. don't count the records; useful for
+    # large tables where counting is slow and we don't really care anyway)
     # * false: Disable pagination
-    cattr_accessor :pagination, instance_accessor: false
-    @@pagination = true
+    cattr_accessor :pagination, instance_accessor: false, default: true
+
+    # Apply the configured pagination to API and other non-HTML formats.
+    cattr_accessor :api_pagination, instance_accessor: false, default: nil
 
     # Auto paginate, only can be used with pagination enabled
-    # * true: First page will be loaded on first request, next pages will be requested by AJAX until all items are loaded
+    # * true: First page will be loaded on first request, next pages will be requested by AJAX until all items are
+    # loaded
     # * false: Disable auto pagination
-    cattr_accessor :auto_pagination, instance_accessor: false
-    @@auto_pagination = false
+    cattr_accessor :auto_pagination, instance_accessor: false, default: false
 
     # show a link to reset the search next to filtered message
-    cattr_accessor :show_search_reset, instance_accessor: false
-    @@show_search_reset = true
+    cattr_accessor :show_search_reset, instance_accessor: false, default: true
 
     # show a link to reset the filter next to filter human message
-    cattr_accessor :show_filter_reset, instance_accessor: false
-    @@show_filter_reset = true
+    cattr_accessor :show_filter_reset, instance_accessor: false, default: true
 
     # filter human message
     # you may show the user a humanized applied filters, not the default ones
-    cattr_accessor :filter_human_message, instance_accessor: false
-    @@filter_human_message = false
+    cattr_accessor :filter_human_message, instance_accessor: false, default: false
 
     # the ActionLink to reset search
-    cattr_reader :reset_link, instance_reader: false
-    @@reset_link = ActiveScaffold::DataStructures::ActionLink.new('index', label: :click_to_reset, type: :collection, position: false, parameters: {search: ''})
+    cattr_reader :reset_link, instance_reader: false,
+                              default: ActiveScaffold::DataStructures::ActionLink.new(
+                                'index', label: :click_to_reset, type: :collection, position: false,
+                                         parameters: {search: ''}
+                              )
 
     # the ActionLink to reset the filters
-    cattr_reader :reset_filter_link, instance_reader: false
-    @@reset_filter_link = ActiveScaffold::DataStructures::ActionLink.new('index', label: :click_to_reset, type: :collection, position: false, dynamic_parameters: -> { clear_filters_params })
+    cattr_reader :reset_filter_link,
+                 instance_reader: false,
+                 default: ActiveScaffold::DataStructures::ActionLink.new(
+                   'index',
+                   label: :click_to_reset,
+                   type: :collection,
+                   position: false,
+                   dynamic_parameters: -> { clear_filters_params }
+                 )
 
     # wrap normal cells (not inplace editable columns or with link) with a tag
     # it allows for more css styling
-    cattr_accessor :wrap_tag, instance_accessor: false
-    @@wrap_tag = nil
+    cattr_accessor :wrap_tag, instance_accessor: false, default: nil
 
     # Show search form in the list header instead of display the link
-    cattr_accessor :always_show_search, instance_accessor: false
-    @@always_show_search = false
+    cattr_accessor :always_show_search, instance_accessor: false, default: false
 
     # Show create form in the list header instead of display the link
-    cattr_accessor :always_show_create, instance_accessor: false
-    @@always_show_create = false
+    cattr_accessor :always_show_create, instance_accessor: false, default: false
 
     # Enable auto select columns on list, so only columns needed for list columns are selected
-    cattr_accessor :auto_select_columns, instance_accessor: false
-    @@auto_select_columns = false
+    cattr_accessor :auto_select_columns, instance_accessor: false, default: false
 
-    # Enable ETag calculation (when conditional_get_support is enabled), it requires to load records for page, when is disabled query can be avoided when page is cached in browser
+    # Enable ETag calculation (when conditional_get_support is enabled), it requires to load records for page, when is
+    # disabled query can be avoided when page is cached in browser
     # order clause will be used for ETag when calculate_etag is disabled, so query for records can be avoided
-    cattr_accessor :calculate_etag, instance_accessor: false
-    @@calculate_etag = false
+    cattr_accessor :calculate_etag, instance_accessor: false, default: false
 
     def self.filters
       ActiveScaffold::DataStructures::Filters
@@ -153,12 +172,17 @@ module ActiveScaffold::Config
 
     # What kind of pagination to use:
     # * true: The usual pagination
-    # * :infinite: Treat the source as having an infinite number of pages (i.e. don't count the records; useful for large tables where counting is slow and we don't really care anyway)
+    # * :infinite: Treat the source as having an infinite number of pages (i.e. don't count the records; useful for
+    # large tables where counting is slow and we don't really care anyway)
     # * false: Disable pagination
     attr_accessor :pagination
 
+    # Apply the configured pagination to API and other non-HTML formats.
+    attr_accessor :api_pagination
+
     # Auto paginate, only can be used with pagination enabled
-    # * true: First page will be loaded on first request, next pages will be requested by AJAX until all items are loaded
+    # * true: First page will be loaded on first request, next pages will be requested by AJAX until all items are
+    # loaded
     # * false: Disable auto pagination
     attr_accessor :auto_pagination
 
@@ -192,7 +216,7 @@ module ActiveScaffold::Config
 
     # the default sorting.
     # should be a hash of {column_name => direction}, e.g. {a: 'desc', b: 'asc'}.
-    # for backwards compatibility, it may be an array of hashes of {column_name => direction}, e.g. [{a: 'desc'}, {b: 'asc'}].
+    # For backwards compatibility, it may be an array of hashes, for example: [{a: 'desc'}, {b: 'asc'}].
     # to just sort on one column, you can simply provide a hash, e.g. {a: 'desc'}.
     def sorting=(val)
       val = [val] if val.is_a? Hash
@@ -264,7 +288,8 @@ module ActiveScaffold::Config
     # Enable auto select columns on list, so only columns needed for list columns are selected
     attr_accessor :auto_select_columns
 
-    # Enable ETag calculation (when conditional_get_support is enabled), it requires to load records for page, when is disabled query can be avoided when page is cached in browser
+    # Enable ETag calculation (when conditional_get_support is enabled), it requires to load records for page, when is
+    # disabled query can be avoided when page is cached in browser
     # order clause will be used for ETag when calculate_etag is disabled, so query for records can be avoided
     attr_accessor :calculate_etag
 
@@ -274,7 +299,7 @@ module ActiveScaffold::Config
                 :association_join_text, :messages_above_header, :wrap_tag, :auto_select_columns, :calculate_etag,
                 :no_entries_message, :filtered_message, :show_search_reset, :always_show_create, :always_show_search,
                 :hide_nested_column, :pagination, :auto_pagination, :filter_human_message, :show_filter_reset,
-                :local_sorting
+                :local_sorting, :api_pagination
 
       def initialize(conf, storage, params)
         super(conf, storage, params, :list)
@@ -332,27 +357,41 @@ module ActiveScaffold::Config
       attr_writer :sorting
 
       def sorting
-        if @_sorting.nil?
-          # we want to store as little as possible in the session, but we want to return a Sorting data structure. so we recreate it each page load based on session data.
-          self['sort'] = [@params['sort'], @params['sort_direction']] if @params['sort'] && @params['sort_direction']
-          self['sort'] = nil if @params['sort_direction'] == 'reset'
+        return @_sorting unless @_sorting.nil?
 
+        # we want to store as little as possible in the session, but we want to return a Sorting data structure. so we
+        # recreate it each page load based on session data.
+        self['sort'] = [@params['sort'], @params['sort_direction']] if @params['sort'] && @params['sort_direction']
+        self['sort'] = nil if @params['sort_direction'] == 'reset'
+
+        @_sorting =
           if self['sort'] && @conf.core.columns[self['sort'][0]]
-            sorting = sorting_dup
-            sorting.set(*self['sort'])
-            @_sorting = sorting
+            sorting_from_stored_value
           else
-            @_sorting = default_sorting
-            @_sorting.set(*@sorting) if @sorting
-            @_sorting.constraint_columns = @conf.columns.constraint_columns if @conf.columns.constraint_columns.present?
+            default_sorting_with_constraints
           end
-        end
-        @_sorting
       end
 
       delegate :count_includes, to: :@conf
 
       protected
+
+      def sorting_from_stored_value
+        sorting_dup.tap do |sorting|
+          sorting.set(*self['sort'])
+        end
+      end
+
+      def default_sorting_with_constraints
+        sorting = default_sorting
+        sorting.set(*@sorting) if @sorting
+
+        if @conf.columns.constraint_columns.present?
+          sorting.constraint_columns = @conf.columns.constraint_columns
+        end
+
+        sorting
+      end
 
       def sorting_dup
         sorting = @conf.sorting.dup

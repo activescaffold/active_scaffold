@@ -5,13 +5,14 @@ module ActiveScaffold
     attr_accessor :last_template
 
     def find_template(name, prefixes = [], partial = false, keys = [], options = {}) # rubocop:disable Metrics, Style
-      self.last_template = super
+      template = super
+      # Rails resolves layouts after the template. Keep the rendering template for render :super.
+      self.last_template = template unless template.virtual_path&.start_with?('layouts/')
+      template
     end
   end
-end
 
-# wrap the action rendering for ActiveScaffold views
-module ActiveScaffold # :nodoc:
+  # wrap the action rendering for ActiveScaffold views
   module RenderingHelper
     #
     # Adds two rendering options.
@@ -35,45 +36,15 @@ module ActiveScaffold # :nodoc:
     #
     # Defining options[:label] lets you completely customize the list title for the embedded scaffold.
     #
-    # options[:xhr] force to load embedded scaffold with AJAX even when render_component gem is installed.
-    #
     def render(*args, &)
       return args.first.render_in(self) if args.one? && args.first.respond_to?(:render_in)
 
       if args.first.is_a?(Hash) && args.first[:active_scaffold]
         render_embedded args.first
       elsif args.first == :super
-        if @lookup_context # rails 6
-          @_lookup_context ||= lookup_context
-        else # rails < 6
-          @_view_paths ||= lookup_context.view_paths.clone
-          @_last_template ||= lookup_context.last_template
-        end
-        result = super(options_for_render_super(args[1]))
-        @lookup_context = @_lookup_context if @_lookup_context # rails 6
-        lookup_context.view_paths = @_view_paths if @_view_paths # rails < 6
-        lookup_context.last_template = @_last_template if @_last_template # rails < 6
-        result
+        render_super(args[1]) { |options| super(options) }
       else
-        if @lookup_context # rails 6
-          @_lookup_context ||= lookup_context
-        else # rails < 6
-          @_view_paths ||= lookup_context.view_paths.clone
-        end
-        last_template = lookup_context.last_template
-        current_view =
-          if args[0].is_a?(Hash)
-            {locals: args[0][:locals], object: args[0][:object]}
-          else # call is render 'partial', locals_hash
-            {locals: args[1]}
-          end
-        view_stack << current_view if current_view
-        @lookup_context = @_lookup_context if @_lookup_context # rails 6, reset lookup_context in case a view render :super, and then render :partial
-        lookup_context.view_paths = @_view_paths if @_view_paths # rails < 6, reset view_paths in case a view render :super, and then render :partial
-        result = super
-        view_stack.pop if current_view.present?
-        lookup_context.last_template = last_template
-        result
+        render_with_super_support(args) { super }
       end
     end
 
@@ -82,6 +53,34 @@ module ActiveScaffold # :nodoc:
     end
 
     private
+
+    def render_super(options)
+      @_lookup_context ||= lookup_context
+
+      result = yield options_for_render_super(options)
+
+      @lookup_context = @_lookup_context
+      result
+    end
+
+    def render_with_super_support(args)
+      @_lookup_context ||= lookup_context
+      last_template = lookup_context.last_template
+      current_view =
+        if args[0].is_a?(Hash)
+          {locals: args[0][:locals], object: args[0][:object]}
+        else # call is render 'partial', locals_hash
+          {locals: args[1]}
+        end
+      view_stack << current_view
+      @lookup_context = @_lookup_context # reset lookup_context in case a view render :super, and then render :partial
+
+      result = yield
+
+      view_stack.pop
+      lookup_context.last_template = last_template
+      result
+    end
 
     def options_for_render_super(options)
       options ||= {}
@@ -105,22 +104,12 @@ module ActiveScaffold # :nodoc:
     end
 
     def update_view_paths
-      last_view_path =
-        if @lookup_context # rails 6
-          File.expand_path(File.dirname(@lookup_context.last_template.short_identifier.to_s, 2), Rails.root)
-        else
-          File.expand_path(File.dirname(lookup_context.last_template.inspect, 2), Rails.root)
-        end
+      last_view_path = File.expand_path(
+        File.dirname(@lookup_context.last_template.short_identifier.to_s, 2),
+        Rails.root
+      )
       new_view_paths = view_paths.drop(view_paths.find_index { |path| path.to_s == last_view_path } + 1)
-      if @lookup_context # rails 6
-        if respond_to? :build_lookup_context # rails 6.0
-          build_lookup_context(new_view_paths)
-        else # rails 6.1
-          @lookup_context = ActionView::LookupContext.new(new_view_paths)
-        end
-      else
-        lookup_context.view_paths = new_view_paths
-      end
+      @lookup_context = ActionView::LookupContext.new(new_view_paths)
     end
 
     def remote_controller_config(controller_path)
@@ -136,69 +125,60 @@ module ActiveScaffold # :nodoc:
 
     def render_embedded(options)
       remote_controller = options[:active_scaffold]
+      url_options = embedded_url_options(options)
+      eid = url_options[:eid]
+      options[:params].merge! eid: eid, embedded: url_options[:embedded]
+
+      render_embedded_component(remote_controller, options, eid, url_options)
+    end
+
+    def embedded_url_options(options)
       eid_info = {loading: true}
       eid_info[:constraints] = options[:constraints] if options[:constraints]
       eid_info[:conditions] = options[:conditions] if options[:conditions]
       eid_info[:label] = options[:label] if options[:label]
       options[:params] ||= {}
-      url_options = {controller: remote_controller.to_s, action: 'index', id: nil}.merge(options[:params])
-      url_options[:embedded] = eid_info
-      url_options = signed_url_options(url_options)
-      eid = url_options[:eid]
-      options[:params].merge! eid: eid, embedded: eid_info
+      url_options = {controller: options[:active_scaffold].to_s, action: 'index', id: nil}.merge(options[:params])
+      signed_url_options(url_options.merge(embedded: eid_info))
+    end
 
+    def render_embedded_component(remote_controller, options, eid, url_options)
       id = "as_#{eid}-embedded"
-
-      if controller.respond_to?(:render_component_into_view, true) && !options[:xhr]
-        controller.send(:render_component_into_view, url_options)
-      else
-        url = url_for(url_options)
-        content_tag(:div, id: id, class: 'active-scaffold-component', data: {refresh: url}) do
-          content_tag(:div, class: 'active-scaffold-header') do
-            content_tag(:h2) do
-              label = options[:label] || remote_controller_config(remote_controller).list.label
-              link_to(label, url, remote: true, class: 'load-embedded', data: {error_msg: server_error_msg(as_(:error_500))}) <<
-                loading_indicator_tag(url_options)
-            end
+      url = url_for(url_options)
+      content_tag(:div, id: id, class: 'active-scaffold-component', data: {refresh: url}) do
+        content_tag(:div, class: 'active-scaffold-header') do
+          content_tag(:h2) do
+            label = options[:label] || remote_controller_config(remote_controller).list.label
+            link_to(label, url, remote: true, class: 'load-embedded',
+                                data: {error_msg: server_error_msg(as_(:error_500))}) <<
+              loading_indicator_tag(url_options)
           end
         end
       end
     end
   end
-end
 
-module ActionView
-  LookupContext.class_eval do
-    prepend ActiveScaffold::LookupContext
-  end
+  module LookupContextRendering
+    # override the render method to use our @lookup_context instead of the
+    # memoized @_lookup_context
+    def render(options = {}, locals = {}, &block)
+      return options.render_in(self) if options.respond_to?(:render_in)
 
-  module Helpers
-    Base.class_eval do
-      include ActiveScaffold::RenderingHelper
-    end
-
-    RenderingHelper.class_eval do
-      # override the render method to use our @lookup_context instead of the
-      # memoized @_lookup_context
-      def render(options = {}, locals = {}, &block)
-        return options.render_in(self) if options.respond_to?(:render_in)
-
-        case options
-        when Hash
-          in_rendering_context(options) do |_|
-            # previously set view paths and lookup context are lost here
-            # if you use view_renderer, so instead create a new renderer
-            # with our context
-            temp_renderer = ActionView::Renderer.new(@lookup_context)
-            if block_given?
-              temp_renderer.render_partial(self, options.merge(partial: options[:layout]), &block)
-            else
-              temp_renderer.render(self, options)
-            end
+      case options
+      when Hash
+        in_rendering_context(options) do |_|
+          # previously set view paths and lookup context are lost here
+          # if you use view_renderer, so instead create a new renderer
+          # with our context
+          temp_renderer = ActionView::Renderer.new(@lookup_context)
+          if block_given?
+            temp_renderer.render_partial(self, options.merge(partial: options[:layout]), &block)
+          else
+            temp_renderer.render(self, options)
           end
-        else
-          view_renderer.render_partial(self, partial: options, locals: locals, &block)
         end
+      else
+        view_renderer.render_partial(self, partial: options, locals: locals, &block)
       end
     end
   end

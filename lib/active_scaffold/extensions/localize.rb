@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'active_support/html_safe_translation'
-require 'active_scaffold/translation_html_safety'
 
 class Object
   def as_(key, options = {})
@@ -15,9 +14,7 @@ class Object
       )
       text =
         if html.equal?(missing_html_translation)
-          translation = I18n.t(key.to_s, **options)
-          ActiveScaffold::TranslationHtmlSafety.check_once(key, options[:scope], translation) if translation.is_a?(String)
-          translation.html_safe # rubocop:disable Rails/OutputSafety
+          I18n.t(key.to_s, **options)
         else
           html
         end

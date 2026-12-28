@@ -1,7 +1,9 @@
 # rubocop:disable Metrics/BlockLength
 ActiveRecord::Schema.define do
   create_table 'categories' do |t|
+    t.string 'type'
     t.string 'name'
+    t.integer 'lock_version', :null => false, :default => 0
     t.datetime 'created_at'
     t.datetime 'updated_at'
   end
@@ -73,12 +75,14 @@ ActiveRecord::Schema.define do
   end
 
   create_table 'people' do |t|
+    t.string 'type'
     t.string 'first_name'
     t.string 'last_name'
     t.integer 'buildings_count', :null => false, :default => 0
     t.integer 'floors_count', :null => false, :default => 0
     t.integer 'contacts_count', :null => false, :default => 0
-    t.boolean 'adult', :null => false, :default => false
+    # The JDBC SQLite adapter recognizes numeric defaults, but not DEFAULT FALSE.
+    t.boolean 'adult', :null => false, :default => -> { '0' }
     t.datetime 'created_at'
     t.datetime 'updated_at'
   end

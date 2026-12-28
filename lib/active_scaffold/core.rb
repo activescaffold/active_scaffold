@@ -46,58 +46,33 @@ module ActiveScaffold
         # converts Foo::BarController to 'bar' and FooBarsController to 'foo_bar' and AddressController to 'address'
         model_id ||= to_s.split('::').last.sub(/Controller$/, '').pluralize.singularize.underscore
 
-        # run the configuration
+        initialize_active_scaffold_config(model_id, block)
+        load_active_scaffold_config
+      end
+
+      def initialize_active_scaffold_config(model_id, block)
         @active_scaffold_config = ActiveScaffold::Config::Core.new(model_id)
         @active_scaffold_config_block = block
         links_for_associations
 
         active_scaffold_superclasses_blocks.each { |superblock| active_scaffold_config.configure(&superblock) }
         active_scaffold_config.sti_children = nil # reset sti_children if set in parent block
-        active_scaffold_config.configure(&block) if block_given?
-        active_scaffold_config.class.after_config_callbacks.each do |callback|
-          if callback.is_a?(Proc)
-            instance_eval(&callback)
-          elsif active_scaffold_config.respond_to?(callback)
-            active_scaffold_config.send(callback)
-          elsif respond_to?(callback)
-            send(callback)
-          end
-        end
+        active_scaffold_config.configure(&block) if block
+        _run_after_config_callbacks
+      end
 
-        # defines the attribute read methods on the model, so record.send() doesn't find protected/private methods instead
-        # define_attribute_methods is safe to call multiple times since rails 4.0.4
+      def load_active_scaffold_config
+        # Defines attribute readers so record.send does not find protected/private methods instead.
         active_scaffold_config.model.define_attribute_methods if active_scaffold_config.active_record?
-        # include the rest of the code into the controller: the action core and the included actions
-        module_eval do
-          unless self < ActiveScaffold::Actions::Core
-            include ActiveScaffold::Finder
-            include ActiveScaffold::Constraints
-            include ActiveScaffold::AttributeParams
-            include ActiveScaffold::Actions::Core
-          end
-          active_scaffold_config.actions.each do |mod|
-            include "ActiveScaffold::Actions::#{mod.to_s.camelize}".constantize
-
-            mod_conf = active_scaffold_config.send(mod)
-            active_scaffold_config._setup_action(mod)
-            next unless mod_conf.respond_to?(:link) && (link = mod_conf.link)
-
-            # sneak the action links from the actions into the main set
-            if link.is_a? Array
-              link.each do |current_link|
-                active_scaffold_config.action_links.add_to_group(current_link, active_scaffold_config.send(mod).action_group)
-              end
-            elsif link.is_a? ActiveScaffold::DataStructures::ActionLink
-              active_scaffold_config.action_links.add_to_group(link, active_scaffold_config.send(mod).action_group)
-            end
-          end
-        end
+        _load_action_modules
+        _load_custom_actions
         _add_sti_create_links if active_scaffold_config.add_sti_create_links?
         ActiveScaffold::Config::Core.custom_modules.each { |mod| include mod }
         active_scaffold_config.custom_modules.each { |mod| include mod }
         active_scaffold_config._cache_lazy_values
         active_scaffold_config.deep_freeze!
       end
+      private :initialize_active_scaffold_config, :load_active_scaffold_config
 
       module Prefixes
         define_method :local_prefixes do
@@ -121,10 +96,70 @@ module ActiveScaffold
           new_sti_link = new_action_link.deep_dup
           new_sti_link.label = as_(:create_model, model: child.to_s.camelize.constantize.model_name.human)
           new_sti_link.parameters = {parent_sti: controller_path}
-          new_sti_link.controller = proc { active_scaffold_controller_for(child.to_s.camelize.constantize).controller_path }
+          new_sti_link.controller = proc {
+            active_scaffold_controller_for(child.to_s.camelize.constantize).controller_path
+          }
           active_scaffold_config.action_links.collection.create.add(new_sti_link)
         end
       end
+      private :_add_sti_create_links
+
+      def _load_action_modules
+        module_eval do
+          unless self < ActiveScaffold::Actions::Core
+            include ActiveScaffold::Finder
+            include ActiveScaffold::Constraints
+            include ActiveScaffold::AttributeParams
+            include ActiveScaffold::Actions::Core
+          end
+          active_scaffold_config.actions.each do |mod|
+            include "ActiveScaffold::Actions::#{mod.to_s.camelize}".constantize
+
+            mod_conf = active_scaffold_config.send(mod)
+            active_scaffold_config._setup_action(mod)
+            next unless mod_conf.respond_to?(:link) && (link = mod_conf.link)
+
+            # sneak the action links from the actions into the main set
+            if link.is_a? Array
+              link.each do |current_link|
+                active_scaffold_config.action_links.add_to_group(current_link, mod_conf.action_group)
+              end
+            elsif link.is_a? ActiveScaffold::DataStructures::ActionLink
+              active_scaffold_config.action_links.add_to_group(link, active_scaffold_config.send(mod).action_group)
+            end
+          end
+        end
+      end
+      private :_load_action_modules
+
+      def _load_custom_actions
+        generated = Module.new
+        active_scaffold_config.custom_actions.each do |action|
+          name = action.name
+          generated.define_method(name) { process_custom_action(name) }
+          generated.define_method(:"do_#{name}") { |*args| invoke_custom_action_block(name, *args) }
+          generated.define_method(:"prepare_#{name}") { nil }
+          generated.send(:protected, :"do_#{name}", :"prepare_#{name}")
+          %W[do_#{name} prepare_#{name}].each do |hook|
+            generated.send(:remove_method, hook) if superclass.method_defined?(hook)
+          end
+        end
+        include generated
+      end
+      private :_load_custom_actions
+
+      def _run_after_config_callbacks
+        active_scaffold_config.class.after_config_callbacks.each do |callback|
+          if callback.is_a?(Proc)
+            instance_eval(&callback)
+          elsif active_scaffold_config.respond_to?(callback)
+            active_scaffold_config.send(callback)
+          elsif respond_to?(callback)
+            send(callback)
+          end
+        end
+      end
+      private :_run_after_config_callbacks
 
       # Create the automatic column links. Note that this has to happen when configuration is *done*,
       # because otherwise the Nested module could be disabled. Actually, it could still be disabled later, couldn't it?
@@ -165,15 +200,21 @@ module ActiveScaffold
         else
           actions = controller.active_scaffold_config.actions unless controller == :polymorph
           actions ||= %i[create update show]
-          controller_actions = column.actions_for_association_links
-          controller_actions = controller_actions.dup if controller_actions.frozen?
-          controller_actions.delete :new unless actions.include? :create
-          controller_actions.delete :edit unless actions.include? :update
-          controller_actions.delete :show unless actions.include? :show
+          controller_actions = valid_actions_for_link(column, actions)
           options.merge!(html_options: {class: column.name}, controller_actions: Set.new(controller_actions))
           ActiveScaffold::DataStructures::ActionLink.new(nil, options)
         end
       end
+
+      def valid_actions_for_link(column, actions)
+        controller_actions = column.actions_for_association_links
+        controller_actions = controller_actions.dup if controller_actions.frozen?
+        controller_actions.delete :new unless actions.include? :create
+        controller_actions.delete :edit unless actions.include? :update
+        controller_actions.delete :show unless actions.include? :show
+        controller_actions
+      end
+      private :valid_actions_for_link
 
       def link_for_association_as_scope(scope, options = {})
         options.reverse_merge! label: scope, position: :after, type: :member, controller: controller_path
@@ -234,11 +275,12 @@ module ActiveScaffold
     end
 
     # Tries to find a controller for the given ActiveRecord model.
-    # Searches in the namespace of the current controller for singular and plural versions of the conventional "#{model}Controller" syntax.
+    # Searches in the namespace of the current controller for singular and plural versions of the conventional
+    # "#{model}Controller" syntax.
     # You may override this method to customize the search routine.
     def self.active_scaffold_controller_for(klass, controller_namespace = '::')
       error_message = []
-      class_names = [klass.to_s, klass.to_s.demodulize].map { |k| k.underscore.pluralize }.map { |k| [k, k.singularize] }.flatten
+      class_names = active_scaffold_controller_names(klass)
       [controller_namespace, ''].each do |namespace|
         class_names.each do |controller_name|
           begin
@@ -250,16 +292,30 @@ module ActiveScaffold
             error_message << "#{namespace}#{controller_name.camelize}Controller"
             next
           end
-          raise ActiveScaffold::ControllerNotFound, "#{controller} missing ActiveScaffold", caller unless controller.uses_active_scaffold?
-          unless controller.active_scaffold_config.model.to_s == klass.to_s
-            raise ActiveScaffold::ControllerNotFound, "ActiveScaffold on #{controller} is not for #{klass} model.", caller
-          end
+          validate_active_scaffold_controller!(controller, klass)
 
           return controller
         end
       end
       raise ActiveScaffold::ControllerNotFound, "Could not find #{error_message.join(' or ')}", caller
     end
+
+    def self.active_scaffold_controller_names(klass)
+      [klass.to_s, klass.to_s.demodulize].flat_map do |name|
+        plural_name = name.underscore.pluralize
+        [plural_name, plural_name.singularize]
+      end
+    end
+
+    def self.validate_active_scaffold_controller!(controller, klass)
+      unless controller.uses_active_scaffold?
+        raise ActiveScaffold::ControllerNotFound, "#{controller} missing ActiveScaffold", caller(2)
+      end
+      return if controller.active_scaffold_config.model.to_s == klass.to_s
+
+      raise ActiveScaffold::ControllerNotFound, "ActiveScaffold on #{controller} is not for #{klass} model.", caller(2)
+    end
+    private_class_method :active_scaffold_controller_names, :validate_active_scaffold_controller!
 
     def self.column_type_cast(value, column, model)
       if defined?(ActiveRecord) && column.is_a?(ActiveRecord::ConnectionAdapters::Column)
@@ -280,7 +336,9 @@ module ActiveScaffold
     end
 
     def self.active_record_column_type_cast(value, column_or_type, model)
-      return Time.zone.at(value.to_i) if %i[time datetime timestamp timestamptz].include?(column_or_type.type) && value =~ /\A\d+\z/
+      if %i[time datetime timestamp timestamptz].include?(column_or_type.type) && value =~ /\A\d+\z/
+        return Time.zone.at(value.to_i)
+      end
 
       cast_type = column_or_type
       if cast_type.is_a?(ActiveRecord::ConnectionAdapters::Column)

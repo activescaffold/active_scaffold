@@ -6,7 +6,6 @@ gemspec
 
 group :development do
   # RDoc produces HTML and command-line documentation for Ruby projects
-  gem 'puma'
   gem 'rdoc'
 end
 
@@ -39,20 +38,29 @@ group :development, :test do
   gem 'dartsass-rails'
   gem 'jquery-rails'
   gem 'propshaft'
+  gem 'puma'
   # Rack provides a minimal interface between webservers that support Ruby and Ruby frameworks
   gem 'rack'
 end
 
 group :test do
-  # Mocking and stubbing library with JMock/SchMock syntax, which allows mocking and stubbing of methods on real (non-mock) classes
+  # Browser support for the reusable plugin JavaScript test application.
+  gem 'capybara'
+  # Mocking and stubbing library with JMock/SchMock syntax, which allows
+  # mocking and stubbing of methods on real (non-mock) classes
   gem 'mocha'
   # Ruby on Rails is a full-stack web framework optimized for programmer happiness and sustainable productivity.
   # It encourages beautiful code by favoring convention over configuration.
   gem 'rails', '~> 8.1.0'
   # Create customizable MiniTest output formats
   gem 'minitest-reporters', require: false
-  # Code coverage for Ruby 1.9+ with a powerful configuration library and automatic merging of coverage across test suites
-  gem 'simplecov', require: false
+  # Association compatibility tests use reflection metadata only; no MongoDB server is required.
+  gem 'mongoid', '~> 9.1', require: false
+  gem 'selenium-webdriver', '< 4.45'
+  gem 'turbo-rails', '~> 2.0'
+  # Code coverage for Ruby 1.9+ with a powerful configuration library and
+  # automatic merging of coverage across test suites
+  gem 'simplecov', '~> 1.3.0', require: false
 
   platforms :jruby do
     # This module allows Ruby programs to interface with the SQLite3 database engine

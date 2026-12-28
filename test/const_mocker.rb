@@ -5,14 +5,15 @@ class ConstMocker
     @parent = parent
     @const_name = const_name
     @const_state = nil
-    @const_state = @parent.const_defined?(@const_name) ? @parent.const_get(@const_name) : nil
+    @const_state = @parent.const_defined?(@const_name, false) ? @parent.const_get(@const_name, false) : nil
   end
 
   def remove
-    @parent.send :remove_const, @const_name if @parent.const_defined?(@const_name)
+    @parent.send :remove_const, @const_name if @parent.const_defined?(@const_name, false)
   end
 
   def declare
+    remove
     @parent.const_set @const_name, Class.new
   end
 
@@ -22,13 +23,14 @@ class ConstMocker
   end
 
   def const
-    @parent.const_get @const_name if @parent.const_defined?(@const_name)
+    @parent.const_get @const_name, false if @parent.const_defined?(@const_name, false)
   end
 
-  def self.mock(const_name, parent = Object, &) # rubocop:disable Naming/PredicateMethod
+  def self.mock(const_name, parent = Object, &)
     cm = new(const_name, parent)
     yield(cm)
-    cm.restore
     true
+  ensure
+    cm.restore
   end
 end

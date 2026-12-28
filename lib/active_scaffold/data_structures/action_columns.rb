@@ -9,7 +9,8 @@ module ActiveScaffold::DataStructures
     # the immediate need here is to get the crud_type so we can dynamically filter columns from the set.
     attr_accessor :action
 
-    # labels are useful for the Create/Update forms, when we display columns in a grouped fashion and want to name them separately
+    # labels are useful for the Create/Update forms, when we display columns in a grouped fashion and want to name them
+    # separately
     attr_writer :label
 
     # a common column in the association columns included in the group, used to group the records from the
@@ -47,28 +48,35 @@ module ActiveScaffold::DataStructures
     def layout=(value)
       case value
       when :multiple
-        if @layout != :multiple && !@set.empty?
-          group = ActiveScaffold::DataStructures::ActionColumns.new(*@set)
-          group.action = action
-          @set = [group]
-        end
+        group_columns_for_multiple_layout
       when :single, nil
-        if @layout == :multiple
-          merged = []
-          @set.each do |item|
-            if item.is_a?(ActiveScaffold::DataStructures::ActionColumns)
-              item.each { |col| merged << col }
-            else
-              merged << item
-            end
-          end
-          @set = merged
-        end
+        flatten_columns_for_single_layout
       else
         raise ArgumentError, "invalid layout mode: #{value.inspect}"
       end
       @layout = value
     end
+
+    def group_columns_for_multiple_layout
+      return if @layout == :multiple || @set.empty?
+
+      group = ActiveScaffold::DataStructures::ActionColumns.new(*@set)
+      group.action = action
+      @set = [group]
+    end
+
+    def flatten_columns_for_single_layout
+      return unless @layout == :multiple
+
+      @set = @set.each_with_object([]) do |item, columns|
+        if item.is_a?(ActiveScaffold::DataStructures::ActionColumns)
+          item.each { |column| columns << column }
+        else
+          columns << item
+        end
+      end
+    end
+    private :group_columns_for_multiple_layout, :flatten_columns_for_single_layout
 
     def set_values(*)
       @layout = nil
@@ -85,6 +93,29 @@ module ActiveScaffold::DataStructures
       end
     end
     alias << add
+
+    def insert(index, *values)
+      if @layout == :multiple
+        groups = values.map do |value|
+          group =
+            if value.is_a?(ActiveScaffold::DataStructures::ActionColumns)
+              value
+            else
+              ActiveScaffold::DataStructures::ActionColumns.new(*value)
+            end
+          group.action = action
+          group
+        end
+        @set.insert(index, *groups)
+      else
+        values.flatten!
+        values.map! { |value| value.is_a?(String) ? value.to_sym : value }
+        values.uniq!
+        values.reject! { |value| @set.include?(value) }
+        @set.insert(index, *values)
+      end
+      self
+    end
 
     def [](arg)
       if @layout == :multiple && arg.is_a?(Integer)
@@ -136,25 +167,22 @@ module ActiveScaffold::DataStructures
       return true if constraint_columns.include?(column_name.to_sym)
 
       # skip this field if it's not authorized
-      unless options[:for].authorized_for?(action: options[:action], crud_type: options[:crud_type] || action&.crud_type || :read, column: column_name)
+      crud_type = options[:crud_type] || action&.crud_type || :read
+      unless options[:for].authorized_for?(action: options[:action], crud_type: crud_type, column: column_name)
         unauthorized_columns << column_name.to_sym
         return true
       end
       false
     end
 
-    def each_column(options = {}, &proc)
+    def each_column(options = {}, &)
       columns = options[:core_columns] || (action.core.user || action.core).columns
       self.unauthorized_columns = []
       options[:for] ||= columns.active_record_class
 
       each do |item|
         if item.is_a? ActiveScaffold::DataStructures::ActionColumns
-          if options[:flatten]
-            item.each_column(options, &proc)
-          elsif !options[:skip_groups]
-            yield item
-          end
+          each_column_group(item, options, &)
         else
           next if !options[:skip_authorization] && skip_column?(item, options)
 
@@ -204,6 +232,14 @@ module ActiveScaffold::DataStructures
     end
 
     protected
+
+    def each_column_group(group, options, &)
+      if options[:flatten]
+        group.each_column(options, &)
+      elsif !options[:skip_groups]
+        yield group
+      end
+    end
 
     def collect_columns
       @set.collect { |col| col.is_a?(ActiveScaffold::DataStructures::ActionColumns) ? col.collect_columns : col }

@@ -18,9 +18,11 @@ class ActiveScaffold::Bridges::RecordSelect
         html =
           if column.association&.singular?
             multiple = ui_options.dig(:html_options, :multiple)
-            active_scaffold_record_select(record, column, options, record.send(column.name), multiple, ui_options: ui_options.except(:add_new))
+            active_scaffold_record_select(record, column, options, record.send(column.name), multiple,
+                                          ui_options: ui_options.except(:add_new))
           elsif column.association&.collection?
-            active_scaffold_record_select(record, column, options, record.send(column.name), true, ui_options: ui_options.except(:add_new))
+            active_scaffold_record_select(record, column, options, record.send(column.name), true,
+                                          ui_options: ui_options.except(:add_new))
           else
             active_scaffold_record_select_autocomplete(record, column, options, ui_options: ui_options)
           end
@@ -34,7 +36,8 @@ class ActiveScaffold::Bridges::RecordSelect
       def active_scaffold_record_select(record, column, options, value, multiple, ui_options: column.options)
         unless column.association
           raise ArgumentError, "record_select can only work against associations (and #{column.name} is not). " \
-                               'A common mistake is to specify the foreign key field (like :user_id), instead of the association (:user).'
+                               'A common mistake is to specify the foreign key field (like :user_id), ' \
+                               'instead of the association (:user).'
         end
         klass = column.association.klass(record)
         return content_tag :span, '', class: options[:class] unless klass
@@ -50,14 +53,17 @@ class ActiveScaffold::Bridges::RecordSelect
         )
         record_select_options.merge!(ui_options)
 
-        html =
-          if multiple
-            record_multi_select_field(options[:name], value || [], record_select_options.except(:required))
-          else
-            record_select_field(options[:name], value || klass.new, record_select_options)
-          end
+        html = record_select_field_for(options[:name], value, klass, multiple, record_select_options)
         html = instance_exec(html, self, &self.class.field_error_proc) if record.errors[column.name].any?
         html
+      end
+
+      def record_select_field_for(name, value, klass, multiple, record_select_options)
+        if multiple
+          record_multi_select_field(name, value || [], record_select_options.except(:required))
+        else
+          record_select_field(name, value || klass.new, record_select_options)
+        end
       end
 
       def active_scaffold_record_select_autocomplete(record, column, options, ui_options: column.options)
@@ -73,7 +79,8 @@ class ActiveScaffold::Bridges::RecordSelect
     module SearchColumnHelpers
       def active_scaffold_search_record_select(column, options, ui_options: column.options)
         value = field_search_record_select_value(column, options[:value], ui_options: ui_options)
-        active_scaffold_record_select(options[:object], column, options.except(:value), value, ui_options[:multiple], ui_options: ui_options)
+        active_scaffold_record_select(options[:object], column, options.except(:value), value, ui_options[:multiple],
+                                      ui_options: ui_options)
       end
 
       def field_search_record_select_value(column, value, ui_options: column.options)
@@ -85,7 +92,8 @@ class ActiveScaffold::Bridges::RecordSelect
           column.association.klass.find(value.to_i)
         end
       rescue StandardError => e
-        message = "Sorry, we are not that smart yet. Attempted to restore search values to search fields :#{column.name} in #{controller.class}"
+        message = 'Sorry, we are not that smart yet. Attempted to restore search values ' \
+                  "to search fields :#{column.name} in #{controller.class}"
         Rails.logger.error "#{e.class.name}: #{e.message} -- #{message}"
         raise e, "#{e.message} -- #{message}", e.backtrace
       end

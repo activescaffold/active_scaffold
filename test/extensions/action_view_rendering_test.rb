@@ -13,6 +13,16 @@ class ActionViewRenderingTest < ActionController::TestCase
     assert_select '#app', 1
   end
 
+  test 'render :super resolves the view override when Turbo supplies the frame layout' do
+    @controller = CategoriesController.new
+    @request.headers['Turbo-Frame'] = 'as_categories-content-frame'
+    get :index
+
+    assert_response :success
+    assert_select '#app', 1
+    assert_select '#as_categories-content', 1
+  end
+
   test 'render partial override with render :super twice' do
     get :new
     assert_select '#first_name_field', 1
@@ -123,6 +133,17 @@ class RenderInTest < ActionView::TestCase
       assert_match(/Partial content/, result)
       assert_match(/partial-test/, result)
     end
+  end
+
+  test 'render embedded active scaffold builds an ajax loading component' do
+    params[:controller] = 'people'
+    result = render(active_scaffold: :people, label: 'Embedded people',
+                    constraints: {adult: true}, conditions: {first_name: 'Alice'})
+
+    assert_match(/active-scaffold-component/, result)
+    assert_match(/Embedded people/, result)
+    assert_match(/class="load-embedded"/, result)
+    assert_match(/embedded/, result)
   end
 
   test 'render_in method receives correct view context' do

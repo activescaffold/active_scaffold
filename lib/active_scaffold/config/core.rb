@@ -9,63 +9,54 @@ module ActiveScaffold::Config
     # --------------------------
 
     # provides read/write access to the global Actions DataStructure
-    cattr_reader :actions, instance_accessor: false
+    cattr_accessor :actions, instance_accessor: false
+    singleton_class.alias_method :write_actions, :actions=
+    private_class_method :write_actions
+
     def self.actions=(val)
-      @@actions = ActiveScaffold::DataStructures::Actions.new(*val)
+      write_actions ActiveScaffold::DataStructures::Actions.new(*val)
     end
     self.actions = %i[create list search update delete show nested subform]
 
     # configures where the ActiveScaffold plugin itself is located. there is no instance version of this.
-    cattr_accessor :plugin_directory
-    @@plugin_directory = File.expand_path(__FILE__).match(%{(^.*)/lib/active_scaffold/config/core.rb})[1]
+    cattr_accessor :plugin_directory,
+                   default: File.expand_path(__FILE__).match(%{(^.*)/lib/active_scaffold/config/core.rb})[1]
 
     # lets you specify a global ActiveScaffold theme for your frontend.
-    cattr_accessor :theme, instance_accessor: false
-    @@theme = :default
+    cattr_accessor :theme, instance_accessor: false, default: :default
 
     # enable caching of action link urls
-    cattr_accessor :cache_action_link_urls, instance_accessor: false
-    @@cache_action_link_urls = true
+    cattr_accessor :cache_action_link_urls, instance_accessor: false, default: true
 
     # enable caching of action links
-    cattr_accessor :cache_action_links, instance_accessor: false
-    @@cache_action_links = true
+    cattr_accessor :cache_action_links, instance_accessor: false, default: true
 
     # enable caching of association options
-    cattr_accessor :cache_association_options, instance_accessor: false
-    @@cache_association_options = true
+    cattr_accessor :cache_association_options, instance_accessor: false, default: true
 
-    # enable setting ETag and LastModified on responses and using fresh_when/stale? to respond with 304 and avoid rendering views
-    cattr_accessor :conditional_get_support, instance_accessor: false
-    @@conditional_get_support = false
+    # enable setting ETag and LastModified on responses and using fresh_when/stale? to respond with 304 and avoid
+    # rendering views
+    cattr_accessor :conditional_get_support, instance_accessor: false, default: false
 
     # enable saving user settings in session (per_page, limit, page, sort, search params)
-    cattr_accessor :store_user_settings, instance_accessor: false
-    @@store_user_settings = true
+    cattr_accessor :store_user_settings, instance_accessor: false, default: true
 
-    # nil preserves legacy association exports with a warning; false enables safe exports.
-    cattr_accessor :unsafe_api_associations, instance_accessor: false
-    @@unsafe_api_associations = nil
+    # Response formats enabled by default, before additional core and action formats.
+    cattr_accessor :default_formats, instance_accessor: false, default: %i[html js json xml]
 
-    # response formats enabled by default, before additional core and action formats
-    cattr_accessor :default_formats, instance_accessor: false
-    @@default_formats = %i[html js json xml]
+    # An empty array disables parameter filtering; nil permits all database columns.
+    cattr_accessor :conditions_from_params_allowed_columns, instance_accessor: false, default: []
 
-    # nil allows filtering on all database columns; an empty array disables it
-    cattr_accessor :conditions_from_params_allowed_columns, instance_accessor: false
-    @@conditions_from_params_allowed_columns = nil
+    # nil leaves exclusions unspecified; [] explicitly accepts unrestricted filtering when the allowed list is nil.
+    cattr_accessor :conditions_from_params_excluded_columns, instance_accessor: false, default: nil
 
-    # nil leaves exclusions unspecified; [] explicitly accepts unrestricted filtering when the allowed list is nil
-    cattr_accessor :conditions_from_params_excluded_columns, instance_accessor: false
-    @@conditions_from_params_excluded_columns = nil
+    # action links are used by actions to tie together. you can use them, too! this is a collection of
+    # ActiveScaffold::DataStructures::ActionLink objects.
+    cattr_reader :action_links, instance_reader: false, default: ActiveScaffold::DataStructures::ActionLinks.new
 
-    # action links are used by actions to tie together. you can use them, too! this is a collection of ActiveScaffold::DataStructures::ActionLink objects.
-    cattr_reader :action_links, instance_reader: false
-    @@action_links = ActiveScaffold::DataStructures::ActionLinks.new
-
-    # modules to include after all ActiveScaffold modules are included, to include generic customizations in all controllers
-    cattr_reader :custom_modules, instance_reader: false
-    @@custom_modules = []
+    # modules to include after all ActiveScaffold modules are included, to include generic customizations in all
+    # controllers
+    cattr_reader :custom_modules, instance_reader: false, default: []
 
     # access to the permissions configuration.
     # configuration options include:
@@ -82,30 +73,26 @@ module ActiveScaffold::Config
 
     # columns that should be ignored for every model. these should be metadata columns like change dates, versions, etc.
     # values in this array may be symbols or strings.
-    def self.ignore_columns
-      @@ignore_columns
-    end
+    cattr_accessor :ignore_columns, instance_accessor: false, default: ActiveScaffold::DataStructures::Set.new
+    singleton_class.alias_method :write_ignore_columns, :ignore_columns=
+    private_class_method :write_ignore_columns
 
     def self.ignore_columns=(val)
-      @@ignore_columns = ActiveScaffold::DataStructures::Set.new(*val)
+      write_ignore_columns ActiveScaffold::DataStructures::Set.new(*val)
     end
-    @@ignore_columns = ActiveScaffold::DataStructures::Set.new
-
     # lets you specify whether add a create link for each sti child
-    cattr_accessor :sti_create_links, instance_accessor: false
-    @@sti_create_links = true
+    cattr_accessor :sti_create_links, instance_accessor: false, default: true
 
-    # prefix messages with current timestamp, set the format to display (you can use I18n keys) or true and :short will be used
-    cattr_accessor :timestamped_messages, instance_accessor: false
-    @@timestamped_messages = false
+    # prefix messages with current timestamp, set the format to display (you can use I18n keys) or true and :short will
+    # be used
+    cattr_accessor :timestamped_messages, instance_accessor: false, default: false
 
-    # a hash of string (or array of strings) and highlighter string to highlight words in messages. It will use highlight rails helper
-    cattr_accessor :highlight_messages, instance_accessor: false
-    @@highlight_messages = nil
+    # a hash of string (or array of strings) and highlighter string to highlight words in messages. It will use
+    # highlight rails helper
+    cattr_accessor :highlight_messages, instance_accessor: false, default: nil
 
     # method names or procs to be called after all configure blocks
-    cattr_reader :after_config_callbacks, instance_accessor: false
-    @@after_config_callbacks = [:_configure_sti]
+    cattr_reader :after_config_callbacks, instance_accessor: false, default: [:_configure_sti]
 
     def self.freeze
       super
@@ -135,7 +122,8 @@ module ActiveScaffold::Config
     # lets you override the global ActiveScaffold theme for a specific controller
     attr_accessor :theme
 
-    # modules to include after all ActiveScaffold modules are included, to include generic customizations in some controllers
+    # modules to include after all ActiveScaffold modules are included, to include generic customizations in some
+    # controllers
     # These modules are included after the modules in global custom_modules setting.
     attr_reader :custom_modules
 
@@ -148,7 +136,8 @@ module ActiveScaffold::Config
     # enable caching of association options
     attr_accessor :cache_association_options
 
-    # enable setting ETag and LastModified on responses and using fresh_when/stale? to respond with 304 and avoid rendering views
+    # enable setting ETag and LastModified on responses and using fresh_when/stale? to respond with 304 and avoid
+    # rendering views
     attr_accessor :conditional_get_support
 
     # enable saving user settings in session (per_page, limit, page, sort, search params)
@@ -157,7 +146,7 @@ module ActiveScaffold::Config
     # override the default response formats for a specific controller
     attr_accessor :default_formats
 
-    attr_accessor :unsafe_api_associations, :conditions_from_params_allowed_columns, :conditions_from_params_excluded_columns
+    attr_accessor :conditions_from_params_allowed_columns, :conditions_from_params_excluded_columns
 
     # lets you specify whether add a create link for each sti child for a specific controller
     attr_accessor :sti_create_links
@@ -166,23 +155,36 @@ module ActiveScaffold::Config
       sti_create_links && !sti_children.nil?
     end
 
-    # action links are used by actions to tie together. they appear as links for each record, or general links for the ActiveScaffold.
-    attr_reader :action_links
+    # Response formats enabled by default, before additional core and action formats.
+    cattr_accessor :default_formats, instance_accessor: false, default: %i[html js json xml]
+
+    # An empty array disables parameter filtering; nil permits all database columns.
+    cattr_accessor :conditions_from_params_allowed_columns, instance_accessor: false, default: []
+
+    # nil leaves exclusions unspecified; [] explicitly accepts unrestricted filtering when the allowed list is nil.
+    cattr_accessor :conditions_from_params_excluded_columns, instance_accessor: false, default: nil
+
+    # action links are used by actions to tie together. they appear as links for each record, or general links for the
+    # ActiveScaffold.
+    attr_reader :action_links, :custom_actions
 
     # a generally-applicable name for this ActiveScaffold ... will be used for generating page/section headers
     attr_writer :label
 
     def label(options = {})
-      as_(@label, options) || model.model_name.human(options.merge(options[:count].to_i == 1 ? {} : {default: model.name.pluralize}))
+      as_(@label, options) ||
+        model.model_name.human(options.merge(options[:count].to_i == 1 ? {} : {default: model.name.pluralize}))
     end
 
     # STI children models, use an array of model names
     attr_accessor :sti_children
 
-    # prefix messages with current timestamp, set the format to display (you can use I18n keys) or true and :short will be used
+    # prefix messages with current timestamp, set the format to display (you can use I18n keys) or true and :short will
+    # be used
     attr_accessor :timestamped_messages
 
-    # a hash of string (or array of strings) and highlighter string to highlight words in messages. It will use highlight rails helper
+    # a hash of string (or array of strings) and highlighter string to highlight words in messages. It will use
+    # highlight rails helper
     attr_accessor :highlight_messages
 
     ##
@@ -198,20 +200,25 @@ module ActiveScaffold::Config
       # inherit the actions list directly from the global level
       @actions = self.class.actions.clone
 
+      initialize_columns
+      initialize_core_settings
+    end
+
+    def initialize_columns
       # create a new default columns datastructure, since it doesn't make sense before now
-      attribute_names = _columns.collect { |c| c.name.to_sym }.sort_by(&:to_s)
-      association_column_names = _reflect_on_all_associations.collect { |a| a.name.to_sym }
-      if defined?(ActiveMongoid) && model < ActiveMongoid::Associations
-        association_column_names.concat model.am_relations.keys.map(&:to_sym)
-      end
-      @columns = ActiveScaffold::DataStructures::Columns.new(model, attribute_names + association_column_names.sort_by(&:to_s))
+      @columns = ActiveScaffold::DataStructures::Columns.new(model, known_columns)
 
       # and then, let's remove some columns from the inheritable set.
       content_columns = Set.new(_content_columns.map(&:name))
       @columns.exclude(*self.class.ignore_columns)
       @columns.exclude(*@columns.find_all { |c| c.column && content_columns.exclude?(c.column.name) }.collect(&:name))
-      @columns.exclude(*model.reflect_on_all_associations.filter_map { |a| a.foreign_type.to_sym if a.options[:polymorphic] })
+      foreign_types = model.reflect_on_all_associations.filter_map do |assoc|
+        assoc.foreign_type.to_sym if assoc.options[:polymorphic]
+      end
+      @columns.exclude(*foreign_types)
+    end
 
+    def initialize_core_settings
       @theme = self.class.theme
       @cache_action_link_urls = self.class.cache_action_link_urls
       @cache_action_links = self.class.cache_action_links
@@ -219,32 +226,23 @@ module ActiveScaffold::Config
       @conditional_get_support = self.class.conditional_get_support
       @store_user_settings = self.class.store_user_settings
       @default_formats = self.class.default_formats.dup
-      @unsafe_api_associations = self.class.unsafe_api_associations
       @conditions_from_params_allowed_columns = self.class.conditions_from_params_allowed_columns&.dup
       @conditions_from_params_excluded_columns = self.class.conditions_from_params_excluded_columns&.dup
       @sti_create_links = self.class.sti_create_links
-
-      # inherit from the global set of action links
-      @action_links = self.class.action_links.clone
+      @action_links = self.class.action_links.clone # inherit from the global set of action links
+      @custom_actions = ActiveScaffold::DataStructures::CustomActions.new(self)
       @timestamped_messages = self.class.timestamped_messages
       @highlight_messages = self.class.highlight_messages
     end
+    private :initialize_columns, :initialize_core_settings
 
     # To be called before freezing
     def _cache_lazy_values
       action_links.collection # ensure the collection group exist although it's empty
       action_links.member # ensure the collection group exist although it's empty
-      if cache_action_link_urls || cache_action_links
-        action_links.each(&:name_to_cache)
-        list.filters.each { |filter| filter.each(&:name_to_cache) } if actions.include?(:list)
-      end
-      columns.select(&:sortable?).each(&:sort)
-      columns.select(&:searchable?).each(&:search_sql)
-      columns.each(&:field)
-      actions.each do |action_name|
-        action = send(action_name)
-        Array(action.class.columns_collections).each { |method| action.send(method) }
-      end
+      cache_action_links_and_filters if cache_action_link_urls || cache_action_links
+      cache_columns
+      cache_action_columns
     end
 
     # To be called after your finished configuration
@@ -287,7 +285,8 @@ module ActiveScaffold::Config
       underscored_name = action_name.to_s.underscore.to_sym
       unless @actions.include? underscored_name
         raise ArgumentError,
-              "#{action_name.to_s.camelcase} is not enabled for #{model.name}. Please enable it or remove any references in your configuration (e.g. config.#{underscored_name}.columns = [...])."
+              "#{action_name.to_s.camelcase} is not enabled for #{model.name}. Please enable it or remove " \
+              "any references in your configuration (e.g. config.#{underscored_name}.columns = [...])."
       end
 
       @action_configs ||= {}
@@ -331,7 +330,8 @@ module ActiveScaffold::Config
       mongoid? ? '_id' : model.primary_key
     end
 
-    # warning - this won't work as a per-request dynamic attribute in rails 2.0.  You'll need to interact with Controller#generic_view_paths
+    # warning - this won't work as a per-request dynamic attribute in rails 2.0.  You'll need to interact with
+    # Controller#generic_view_paths
     def inherited_view_paths
       @inherited_view_paths ||= []
     end
@@ -347,6 +347,32 @@ module ActiveScaffold::Config
       action_columns
     end
 
+    protected
+
+    def known_columns
+      attribute_names = _columns.collect { |c| c.name.to_sym }.sort_by(&:to_s)
+      association_column_names = _reflect_on_all_associations.collect { |a| a.name.to_sym }
+      attribute_names + association_column_names.sort_by(&:to_s)
+    end
+
+    def cache_columns
+      columns.select(&:sortable?).each(&:sort)
+      columns.select(&:searchable?).each(&:search_sql)
+      columns.each(&:field)
+    end
+
+    def cache_action_columns
+      actions.each do |action_name|
+        action = send(action_name)
+        Array(action.class.columns_collections).each { |method| action.send(method) }
+      end
+    end
+
+    def cache_action_links_and_filters
+      action_links.each(&:name_to_cache)
+      list.filters.each { |filter| filter.each(&:name_to_cache) } if actions.include?(:list)
+    end
+
     class UserSettings < Base::UserSettings
       include ActiveScaffold::Configurable
 
@@ -359,7 +385,8 @@ module ActiveScaffold::Config
       end
 
       def method_missing(name, *args)
-        # check if it's an action instead of checking if action is enabled, so we get a better error message when the action is not setup in the controller
+        # check if it's an action instead of checking if action is enabled, so we get a better error message when the
+        # action is not setup in the controller
         value = args.empty? && @conf.class.config_class?(name) ? @conf.send(name) : super
         value.is_a?(Base) ? action_user_settings(value) : value
       end

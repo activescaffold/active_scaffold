@@ -6,7 +6,8 @@ require 'openssl'
 module ActiveScaffold
   module ParameterSigning
     TAB_SELECTION_PARAMETERS = %i[tabbed_by value value_type tab_signature].freeze
-    TAB_SELECTION_FIELDS = %i[id generated_id child_association scope parent_controller eid tabbed_by value value_type].freeze
+    TAB_SELECTION_FIELDS = %i[id generated_id child_association scope parent_controller eid tabbed_by value
+                              value_type].freeze
 
     def self.signature(data, purpose:)
       key = Rails.application.key_generator.generate_key("active_scaffold/#{purpose}/v1", 32)

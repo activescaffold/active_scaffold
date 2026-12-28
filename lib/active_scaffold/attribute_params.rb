@@ -10,7 +10,7 @@ module ActiveScaffold
   #     'name' => 'John',
   #     # a plural association hash
   #     'roles' => {
-  #       # hack to be able to clear roles
+  #       # empty sentinel that allows clearing all roles
   #       '0' => ''
   #       # associate with an existing role
   #       '5' => {'id' => 5}
@@ -57,25 +57,23 @@ module ActiveScaffold
     #
     # This is a secure way to apply params to a record, because it's based on a loop over the columns
     # set. The columns set will not yield unauthorized columns, and it will not yield unregistered columns.
-    def update_record_from_params(parent_record, columns, attributes,
-                                  positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                  avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN, search_attributes: false)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def update_record_from_params(parent_record, columns, attributes, avoid_changes: false, search_attributes: false)
       crud_type = parent_record.new_record? ? :create : :update
       return parent_record unless parent_record.authorized_for?(crud_type: crud_type)
 
       assign_locking_column(parent_record, attributes)
-      update_columns_from_params(parent_record, columns, attributes, crud_type, avoid_changes: avoid_changes, search_attributes: search_attributes)
+      update_columns_from_params(
+        parent_record, columns, attributes, crud_type,
+        avoid_changes: avoid_changes, search_attributes: search_attributes
+      )
       parent_record
     end
 
-    def update_columns_from_params(parent_record, columns, attributes, crud_type, avoid_changes: false, search_attributes: false)
+    def update_columns_from_params(parent_record, columns, attributes, crud_type, avoid_changes: false,
+                                   search_attributes: false)
       multi_parameter_attrs = multi_parameter_attributes(attributes)
       columns.each_column(for: parent_record, crud_type: crud_type, flatten: true) do |column|
-        # Set any passthrough parameters that may be associated with this column (ie, file column "keep" and "temp" attributes)
+        # Set passthrough parameters associated with this column, such as file-column keep and temp attributes.
         assign_column_params(parent_record, column, attributes)
 
         if multi_parameter_attrs.key? column.name.to_s
@@ -83,7 +81,7 @@ module ActiveScaffold
         elsif attributes.key? column.name
           next if search_attributes && params_hash?(attributes[column.name])
 
-          update_column_from_params(parent_record, column, attributes[column.name], avoid_changes)
+          update_column_from_params(parent_record, column, attributes[column.name], avoid_changes: avoid_changes)
         end
       rescue StandardError => e
         message = "on the ActiveScaffold column = :#{column.name} for #{parent_record.inspect} " \
@@ -97,16 +95,10 @@ module ActiveScaffold
       column.params.select { |p| attributes.key? p }.each { |p| parent_record.send(:"#{p}=", attributes[p]) }
     end
 
-    def update_column_from_params(parent_record, column, attribute,
-                                  positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                  avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
-      value = column_value_from_param_value(parent_record, column, attribute, avoid_changes)
+    def update_column_from_params(parent_record, column, attribute, avoid_changes: false)
+      value = column_value_from_param_value(parent_record, column, attribute, avoid_changes: avoid_changes)
       if column.association
-        update_column_association(parent_record, column, attribute, value, avoid_changes)
+        update_column_association(parent_record, column, attribute, value, avoid_changes: avoid_changes)
       else
         parent_record.send :"#{column.name}=", value
       end
@@ -135,13 +127,7 @@ module ActiveScaffold
       parent_record.send(:"#{column.association.foreign_key}=", value&.id) if column.association.belongs_to?
     end
 
-    def update_column_association(parent_record, column, attribute, value,
-                                  positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                  avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def update_column_association(parent_record, column, attribute, value, avoid_changes: false)
       if avoid_changes
         assign_column_association(parent_record, column, attribute, value)
       elsif column.association.collection? && column.association.through_singular?
@@ -157,19 +143,13 @@ module ActiveScaffold
       parent_record.association(column.name).target = value
     end
 
-    def column_value_from_param_value(parent_record, column, value,
-                                      positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                      avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def column_value_from_param_value(parent_record, column, value, avoid_changes: false)
       # convert the value, possibly by instantiating associated objects
       form_ui = column.form_ui || column.column&.type
       if form_ui && respond_to?(:"column_value_for_#{form_ui}_type", true)
         send(:"column_value_for_#{form_ui}_type", parent_record, column, value)
       elsif params_hash? value
-        column_value_from_param_hash_value(parent_record, column, params_hash(value), avoid_changes)
+        column_value_from_param_hash_value(parent_record, column, params_hash(value), avoid_changes: avoid_changes)
       else
         column_value_from_param_simple_value(parent_record, column, value)
       end
@@ -184,7 +164,9 @@ module ActiveScaffold
     end
 
     def column_value_for_datetime_type(parent_record, column, value)
-      new_value = self.class.condition_value_for_datetime(column, value, datetime_conversion_for_value(column), ui_method: :form_ui)
+      new_value = self.class.condition_value_for_datetime(
+        column, value, datetime_conversion_for_value(column), ui_method: :form_ui
+      )
       parent_record.errors.add column.name, :invalid if new_value.nil? && value.present?
       new_value
     end
@@ -242,19 +224,14 @@ module ActiveScaffold
       end
     end
 
-    def column_value_from_param_hash_value(parent_record, column, value,
-                                           positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                           avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def column_value_from_param_hash_value(parent_record, column, value, avoid_changes: false)
       if column.association&.singular?
-        manage_nested_record_from_params(parent_record, column, value, avoid_changes)
+        manage_nested_record_from_params(parent_record, column, value, avoid_changes: avoid_changes)
       elsif column.association&.collection?
-        # HACK: to be able to delete all associated records, hash will include "0" => ""
+        # Ignore the empty sentinel submitted when all associated records are removed.
         value.compact_blank.filter_map do |id, attributes|
-          manage_nested_record_from_params(parent_record, column, attributes, avoid_changes).tap do |record|
+          manage_nested_record_from_params(parent_record, column, attributes,
+                                           avoid_changes: avoid_changes).tap do |record|
             track_new_record(record, id)
           end
         end
@@ -276,21 +253,15 @@ module ActiveScaffold
       columns ? subform_cfg.build_action_columns(columns) : subform_cfg.columns
     end
 
-    def manage_nested_record_from_params(parent_record, column, attributes,
-                                         positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                         avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def manage_nested_record_from_params(parent_record, column, attributes, avoid_changes: false)
       return nil unless avoid_changes || build_record_from_params?(attributes, column, parent_record)
 
-      record = find_or_create_for_params(attributes, column, parent_record, avoid_changes)
+      record = find_or_create_for_params(attributes, column, parent_record, avoid_changes: avoid_changes)
       if record
         record_columns = subform_columns(column, record.class)
         prev_constraints = record_columns.constraint_columns
         record_columns.constraint_columns = [column.association.reverse].compact
-        update_record_from_params(record, record_columns, attributes, avoid_changes)
+        update_record_from_params(record, record_columns, attributes, avoid_changes: avoid_changes)
         record_columns.constraint_columns = prev_constraints
         record.unsaved = true
       end
@@ -308,17 +279,11 @@ module ActiveScaffold
     # Attempts to create or find an instance of the klass of the association in parent_column from the
     # request parameters given. If params[primary_key] exists it will attempt to find an existing object
     # otherwise it will build a new one.
-    def find_or_create_for_params(params, parent_column, parent_record,
-                                  positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                  avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def find_or_create_for_params(params, parent_column, parent_record, avoid_changes: false)
       current = parent_record.send(parent_column.name)
       klass = parent_column.association.klass(parent_record)
       if params.key? klass.primary_key
-        record_from_current_or_find(klass, params[klass.primary_key], current, avoid_changes)
+        record_from_current_or_find(klass, params[klass.primary_key], current, avoid_changes: avoid_changes)
       elsif klass.authorized_for?(crud_type: :create)
         association = parent_column.association
         record = klass.new
@@ -332,13 +297,7 @@ module ActiveScaffold
 
     # Attempts to find an instance of klass (which must be an ActiveRecord object) with id primary key
     # Returns record from current if it's included or find from DB
-    def record_from_current_or_find(klass, id, current,
-                                    positional_avoid_changes = POSITIONAL_ARGUMENT_NOT_GIVEN,
-                                    avoid_changes: POSITIONAL_ARGUMENT_NOT_GIVEN)
-      avoid_changes = ActiveScaffold.deprecated_positional_argument(
-        positional_avoid_changes, avoid_changes,
-        method_name: __method__, argument_name: :avoid_changes, default: false
-      )
+    def record_from_current_or_find(klass, id, current, avoid_changes: false)
       record = record_from_current(current, id)
       record ||= klass.new(klass.primary_key => id) if avoid_changes
       record ||= klass.find(id)

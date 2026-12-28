@@ -13,25 +13,8 @@ class BridgeTest < ActiveSupport::TestCase
     assert_nothing_raised { ActiveScaffold::Bridges.run_all }
   end
 
-  def test__file_column_bridge
-    ConstMocker.mock('FileColumn') do |cm|
-      cm.remove
-      assert_not(bridge_will_be_installed?('FileColumn'))
-      cm.declare
-      assert(bridge_will_be_installed?('FileColumn'))
-    end
-  end
-
-  def test__paperclip_bridge
-    ConstMocker.mock('Paperclip') do |cm|
-      cm.remove
-      assert_not(bridge_will_be_installed?('Paperclip'))
-      cm.declare
-      assert(bridge_will_be_installed?('Paperclip'))
-    end
-  end
-
   def test__date_picker_bridge
+    original_jquery = Jquery
     ConstMocker.mock('Jquery') do |jquery|
       jquery.declare
       ConstMocker.mock('Rails', jquery.const) do |rails|
@@ -44,24 +27,15 @@ class BridgeTest < ActiveSupport::TestCase
         end
       end
     end
+    assert_same original_jquery, Jquery
   end
 
-  def test__semantic_attributes_bridge
-    ConstMocker.mock('SemanticAttributes') do |cm|
-      cm.remove
-      assert_not(bridge_will_be_installed?('SemanticAttributes'))
-      cm.declare
-      assert(bridge_will_be_installed?('SemanticAttributes'))
-    end
-  end
+  def test__date_picker_bridge_can_be_forced_for_cdn_assets
+    ActiveScaffold.jquery_ui_loaded = true
 
-  def test__paper_trail_bridge
-    ConstMocker.mock('PaperTrail') do |cm|
-      cm.remove
-      assert_not(bridge_will_be_installed?('PaperTrail'))
-      cm.declare
-      assert(bridge_will_be_installed?('PaperTrail'))
-    end
+    assert bridge_will_be_installed?('DatePicker')
+  ensure
+    ActiveScaffold.jquery_ui_loaded = false
   end
 
   protected

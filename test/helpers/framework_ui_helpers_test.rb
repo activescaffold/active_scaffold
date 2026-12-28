@@ -39,6 +39,14 @@ class FrameworkUiHelpersTest < ActionView::TestCase
     assert_equal({class: 'configured rendered'}, as_element_attributes(:test_element, class: 'rendered'))
   end
 
+  def test_remote_plugin_controls_are_marked_for_request_events
+    attributes = as_element_attributes(:plugin_link, class: 'dup', remote: true, data: {scope: 'child'})
+    html = link_to('Duplicate', '/duplicate', attributes)
+
+    assert_dom_equal '<a class="dup" href="/duplicate" data-remote="true" data-as-request="true" data-scope="child">Duplicate</a>', html
+    assert_not as_element_attributes(:plugin_link, remote: false).key?('data-as-request')
+  end
+
   def test_default_registry_attributes_are_available
     assert_equal 'form-columns', as_element_attributes(:field_search_fields_columns)[:class]
   end

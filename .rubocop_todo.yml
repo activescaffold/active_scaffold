@@ -6,50 +6,6 @@
 # Note that changes in the inspected code, or installation of new
 # versions of RuboCop, may require this file to be generated again.
 
-# Offense count: 256
-Metrics/AbcSize:
-  Max: 122
-
-Style/OneClassPerFile:
-  inherit_mode:
-    merge:
-      - Exclude
-  Exclude:
-    - lib/active_scaffold/actions/nested.rb
-    - lib/active_scaffold/bridges/cancan/cancan_bridge.rb
-    - lib/active_scaffold/extensions/action_controller_rendering.rb
-    - lib/active_scaffold/extensions/action_view_rendering.rb
-    - lib/active_scaffold/extensions/routing_mapper.rb
-
-# Offense count: 1857
-# Configuration parameters: AllowHeredoc, AllowURI, URISchemes, IgnoreCopDirectives, IgnoredPatterns.
-# URISchemes: http, https
-Layout/LineLength:
-  Max: 200
-
-# Offense count: 195
-# Configuration parameters: CountComments.
-Metrics/MethodLength:
-  Max: 63
-
-# Offense count: 93
-Metrics/PerceivedComplexity:
-  Max: 39
-
-Rails/OutputSafety:
-  Exclude:
-    - app/**/*
-
-# Offense count: 84
-# Configuration parameters: EnforcedStyle, SupportedStyles.
-# SupportedStyles: nested, compact
-Style/ClassAndModuleChildren:
-  Enabled: false
-
-# Offense count: 72
-Style/ClassVars:
-  Enabled: false
-
 # Offense count: 190
 Style/Documentation:
   Enabled: false
