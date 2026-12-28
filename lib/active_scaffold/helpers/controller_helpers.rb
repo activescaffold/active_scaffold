@@ -162,13 +162,13 @@ module ActiveScaffold
       private :base_params_for, :add_user_settings_to_params, :add_sorting_to_params
 
       def controller_requested(controller)
-        if controller.to_s.first(1) == '/'
-          controller[1..]
-        else
-          path = controller_path.split('/')[0..-2]
-          path << controller
-          path.join('/')
-        end
+        controller = controller.to_s
+        return controller[1..] if controller.start_with?('/')
+        return controller if controller == controller_path
+
+        # Match Rails' use_relative_controller! when the target includes namespace segments.
+        path = controller_path.split('/')[0...-(controller.count('/') + 1)]
+        (path << controller).join('/')
       end
 
       def copy_param(value)

@@ -103,6 +103,26 @@ class EmbeddedParameterSigningTest < ActionDispatch::IntegrationTest
     assert ActiveScaffold::ParameterSigning.valid_signature?(payload, options[:eid], purpose: :embedded)
   end
 
+  %w[nested_routes/cars cars /nested_routes/cars].each do |target|
+    test "embedded #{target} loads from a controller in the same namespace" do
+      Car.create!(model: 'Embedded car', person: @adult)
+      get '/nested_routes/people'
+      assert_response :success
+
+      html = controller.view_context.render(
+        active_scaffold: target, constraints: {person: @adult.id}
+      )
+      element = Nokogiri::HTML.fragment(html).at_css('.active-scaffold-component')
+      url = element['data-refresh']
+      assert_equal '/nested_routes/cars', URI.parse(url).path
+
+      get url, xhr: true
+
+      assert_response :success
+      assert_includes response.body, 'Embedded car'
+    end
+  end
+
   test 'string and mixed embedded URL option keys remain supported' do
     controller = PeopleController.new
     embedded = {label: 'Cars'}

@@ -38,6 +38,24 @@ class ControllerHelpersTest < ActiveSupport::TestCase
     assert_equal :desc, generated[:sort_direction]
   end
 
+  {
+    'people' => 'admin/reports/people',
+    'reports/people' => 'admin/reports/people',
+    'admin/reports/people' => 'admin/reports/people',
+    'other/people' => 'admin/other/people',
+    'staff/reports/people' => 'staff/reports/people',
+    'external/staff/reports/people' => 'external/staff/reports/people',
+    '/people' => 'people',
+    '/staff/people' => 'staff/people',
+    :people => 'admin/reports/people'
+  }.each do |requested, expected|
+    test "controller_requested resolves #{requested.inspect} as Rails does" do
+      stubs(:controller_path).returns('admin/reports/people')
+
+      assert_equal expected, controller_requested(requested)
+    end
+  end
+
   def test_main_path_to_return_uses_an_explicit_return_location
     options = signed_return_to_options(return_to: '/dashboard')
     stubs(:params).returns(ActionController::Parameters.new(options))
