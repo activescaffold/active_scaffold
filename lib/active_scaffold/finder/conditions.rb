@@ -116,7 +116,7 @@ module ActiveScaffold
         def condition_for_single_value(column, value, like_pattern = nil)
           if column.text?
             value = column.active_record_class.sanitize_sql_like(value) if column.active_record?
-            ["%<search_sql>s #{ActiveScaffold::Finder.like_operator(column)} ?", like_pattern.sub('?', value)]
+            ["%<search_sql>s #{ActiveScaffold::Finder.like_operator(column)} ?", like_pattern.sub('?') { value }]
           else
             ['%<search_sql>s = ?', ActiveScaffold::Core.column_type_cast(value, column.column, column.model)]
           end
@@ -168,7 +168,7 @@ module ActiveScaffold
           [
             "%<search_sql>s #{'NOT ' if value[:opt].start_with?('not_')}" \
             "#{ActiveScaffold::Finder.like_operator(column)} ?",
-            value[:opt].sub('not_', '').sub('?', text)
+            value[:opt].sub('not_', '').sub('?') { text }
           ]
         end
 
