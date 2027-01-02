@@ -46,6 +46,15 @@ class FinderTest < ActiveSupport::TestCase
                  ClassWithFinder.conditions_for_columns('12', [numeric_column])
   end
 
+  def test_create_conditions_for_columns_escapes_like_special_characters_once_for_every_column
+    columns = %i[a b c].map { |name| ActiveScaffold::DataStructures::Column.new(name, ModelStub) }
+    sql = '"model_stubs"."a" LIKE ? OR "model_stubs"."b" LIKE ? OR "model_stubs"."c" LIKE ?'
+
+    {'50%' => '%50\\%%', 'a_b' => '%a\\_b%', 'a\\b' => '%a\\\\b%'}.each do |token, pattern|
+      assert_equal [[sql, pattern, pattern, pattern]], ClassWithFinder.conditions_for_columns(token, columns), token
+    end
+  end
+
   def test_create_conditions_for_columns_uses_like_for_collated_postgresql_column
     columns_hash = ModelStub.columns_hash.merge('b' => ColumnMock.new('b', '', 'varchar(255)', true, collation: 'case_insensitive'))
     ModelStub.stubs(columns_hash: columns_hash)
@@ -369,6 +378,17 @@ class FinderTest < ActiveSupport::TestCase
                  ClassWithFinder.condition_for_column(column, {opt: '=', from: ['Alice', '', 'Bob']}, :full, {})
     assert_equal ['"people"."first_name" is not null', []],
                  ClassWithFinder.condition_for_column(column, {opt: 'not_null'}, :full, {})
+  end
+
+  def test_conditions_for_text_column_escape_like_special_characters
+    column = ActiveScaffold::DataStructures::Column.new('first_name', Person)
+
+    {'50%' => '%50\\%%', 'a_b' => '%a\\_b%', 'a\\b' => '%a\\\\b%'}.each do |value, pattern|
+      assert_equal ['"people"."first_name" LIKE ?', pattern],
+                   ClassWithFinder.condition_for_column(column, value, :full, {}), value
+      assert_equal ['"people"."first_name" LIKE ?', pattern],
+                   ClassWithFinder.condition_for_column(column, {opt: '%?%', from: value}, :full, {}), value
+    end
   end
 
   def test_conditions_for_select_columns

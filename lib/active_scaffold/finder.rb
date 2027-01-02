@@ -49,8 +49,8 @@ module ActiveScaffold
           columns.to_h do |column|
             casted_value =
               if column.text?
-                value = column.active_record_class.sanitize_sql_like(value) if column.active_record?
-                like_pattern.sub('?', value)
+                text = column.active_record? ? column.active_record_class.sanitize_sql_like(value) : value
+                like_pattern.sub('?') { text } # block form keeps backslashes in text
               else
                 ActiveScaffold::Core.column_type_cast(value, column.column, column.model)
               end
